@@ -3639,6 +3639,420 @@
         if (rec) openPassageAnalyzer(rec.source, rec.excerpt, rec.type, rec.id);
       });
     }
+
+    initInlinePracticeReader();
+  }
+
+  // ==================== 5B) 工作台原地精听/精读扫词 + 双语对照翻译 ====================
+  function initInlinePracticeReader() {
+    const pasteStage = $("prPasteStage");
+    const readerStage = $("prReaderStage");
+    const articleView = $("prArticleView");
+    if (!pasteStage || !readerStage || !articleView) return;
+
+    const transCache = new Map();
+    let prParagraphs = [];
+    let prTranslations = null;
+    let prShowTrans = false;
+    let prListTab = "new";
+    let prLastResult = { coreList: [], vocabList: [], newList: [] };
+    let prSelectedToken = "";
+    let prLiveLookup = null;
+    let prLookupSeq = 0;
+
+    async function fetchGoogleTranslateText(text) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=${encodeURIComponent(text)}`;
+        const res = await fetch(url, { signal: ctrl.signal });
+        if (!res.ok) return "";
+        const data = await res.json();
+        if (!Array.isArray(data) || !Array.isArray(data[0])) return "";
+        return data[0].map((seg) => (Array.isArray(seg) ? seg[0] : "")).join("").trim();
+      } catch (e) {
+        return "";
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    async function translateParagraphsBatch(paragraphs) {
+      const out = new Array(paragraphs.length).fill("");
+      const missingIndices = [];
+      paragraphs.forEach((p, idx) => {
+        const key = p.trim();
+        if (transCache.has(key)) out[idx] = transCache.get(key);
+        else missingIndices.push(idx);
+      });
+      if (!missingIndices.length) return out;
+
+      // Group missing paragraphs into compact ~950-char chunks (usually 1-2 requests total)
+      const chunks = [];
+      let cur = [];
+      let curLen = 0;
+      missingIndices.forEach((idx) => {
+        const len = paragraphs[idx].length + 2;
+        if (cur.length >= 10 || (cur.length && curLen + len > 950)) {
+          chunks.push(cur);
+          cur = [];
+          curLen = 0;
+        }
+        cur.push(idx);
+        curLen += len;
+      });
+      if (cur.length) chunks.push(cur);
+
+      for (const idxs of chunks) {
+        const joined = idxs.map((i) => paragraphs[i].replace(/\n+/g, " ").trim()).join("\n");
+        const translated = await fetchGoogleTranslateText(joined);
+        const lines = translated ? translated.split(/\n+/).map((s) => s.trim()).filter(Boolean) : [];
+        if (lines.length === idxs.length) {
+          idxs.forEach((pIdx, k) => {
+            out[pIdx] = lines[k];
+            transCache.set(paragraphs[pIdx].trim(), lines[k]);
+          });
+        } else {
+          // Fallback: translate each paragraph individually in small parallel steps for exact 1:1 alignment
+          for (let i = 0; i < idxs.length; i += 4) {
+            const slice = idxs.slice(i, i + 4);
+            const results = await Promise.all(slice.map((pIdx) => fetchGoogleTranslateText(paragraphs[pIdx])));
+            slice.forEach((pIdx, k) => {
+              const zh = results[k] || "";
+              out[pIdx] = zh;
+              if (zh) transCache.set(paragraphs[pIdx].trim(), zh);
+            });
+          }
+        }
+      }
+      return out;
+    }
+
+    function renderArticleHtml() {
+      const { coreMap, vocabMap } = buildWordIndex();
+      const matchedCore = new Map();
+      const matchedVocab = new Map();
+      const newWords = new Map();
+
+      const htmlParagraphs = prParagraphs.map((para, idx) => {
+        const tokens = para.split(/([A-Za-z]+(?:['’-][A-Za-z]+)*)/g);
+        const enHtml = tokens
+          .map((tok) => {
+            if (!/^[A-Za-z]/.test(tok)) return esc(tok);
+            const low = tok.toLowerCase();
+            const match = guessBaseWord(low, coreMap, vocabMap);
+            if (match && match.type === "vocab") {
+              const v = match.data;
+              matchedVocab.set(v.word.toLowerCase(), v);
+              return `<span class="az-tok az-tok-vocab${prSelectedToken.toLowerCase() === v.word.toLowerCase() ? " active" : ""}" data-pr-word="${esc(v.word)}" title="生词本：${esc(v.meaning)}">${esc(tok)}</span>`;
+            }
+            if (match && match.type === "core") {
+              const c = match.data;
+              matchedCore.set(c.word.toLowerCase(), c);
+              return `<span class="az-tok az-tok-core${prSelectedToken.toLowerCase() === c.word.toLowerCase() ? " active" : ""}" data-pr-word="${esc(c.word)}" title="${esc(c.dayLabel)} 高频词：${esc(c.cn)}">${esc(tok)}</span>`;
+            }
+            const cleanWord = low.replace(/['’-].*$/, "");
+            if (cleanWord.length >= 4 && !BASIC_STOPWORDS.has(low) && !BASIC_STOPWORDS.has(cleanWord)) {
+              newWords.set(low, (newWords.get(low) || 0) + 1);
+              return `<span class="az-tok az-tok-new${prSelectedToken.toLowerCase() === low ? " active" : ""}" data-pr-word="${esc(low)}">${esc(tok)}</span>`;
+            }
+            return `<span class="az-tok${prSelectedToken.toLowerCase() === low ? " active" : ""}" data-pr-word="${esc(low)}">${esc(tok)}</span>`;
+          })
+          .join("");
+        const zh = prShowTrans && prTranslations && prTranslations[idx]
+          ? `<p class="pr-para-cn">${esc(prTranslations[idx])}</p>`
+          : "";
+        return `<div class="pr-para-block"><p class="pr-para-en">${enHtml}</p>${zh}</div>`;
+      });
+
+      articleView.innerHTML = htmlParagraphs.join("");
+
+      prLastResult = {
+        coreList: Array.from(matchedCore.values()),
+        vocabList: Array.from(matchedVocab.values()),
+        newList: Array.from(newWords.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([w, count]) => ({ word: w, count }))
+      };
+
+      if ($("prCntCore")) $("prCntCore").textContent = prLastResult.coreList.length;
+      if ($("prCntVocab")) $("prCntVocab").textContent = prLastResult.vocabList.length;
+      if ($("prCntNew")) $("prCntNew").textContent = prLastResult.newList.length;
+      if ($("prTabNewCnt")) $("prTabNewCnt").textContent = prLastResult.newList.length;
+      if ($("prTabMatchCnt")) $("prTabMatchCnt").textContent = prLastResult.coreList.length + prLastResult.vocabList.length;
+
+      renderSideWordList();
+    }
+
+    function renderSideWordList() {
+      const box = $("prWordList");
+      if (!box) return;
+      if (prListTab === "new") {
+        if (!prLastResult.newList.length) {
+          box.innerHTML = `<div class="sr-empty">文中未记录的新词已全部消化。</div>`;
+          return;
+        }
+        box.innerHTML = prLastResult.newList
+          .map(
+            (item) => `
+            <button type="button" class="az-chip az-chip-new" data-pr-pick="${esc(item.word)}">
+              <span>${esc(item.word)}</span>
+              ${item.count > 1 ? `<small>×${item.count}</small>` : ""}
+            </button>`
+          )
+          .join("");
+      } else {
+        const allMatched = [
+          ...prLastResult.vocabList.map((v) => ({ kind: "vocab", word: v.word, cn: v.meaning, tag: "生词本" })),
+          ...prLastResult.coreList.map((c) => ({ kind: "core", word: c.word, cn: c.cn, tag: c.dayLabel }))
+        ];
+        if (!allMatched.length) {
+          box.innerHTML = `<div class="sr-empty">本篇暂未匹配到已背串文词或生词本词汇。</div>`;
+          return;
+        }
+        box.innerHTML = allMatched
+          .map(
+            (m) => `
+            <div class="az-match-row ${m.kind === "vocab" ? "is-vocab" : "is-core"}" data-pr-pick="${esc(m.word)}">
+              <div><b>${esc(m.word)}</b> <span class="cat-chip">${esc(m.tag)}</span></div>
+              <div class="muted">${esc(m.cn)}</div>
+            </div>`
+          )
+          .join("");
+      }
+    }
+
+    function inspectInlineWord(rawWord) {
+      const clean = (rawWord || "").trim();
+      if (!clean) return;
+      prSelectedToken = clean;
+      prLiveLookup = null;
+      const low = clean.toLowerCase();
+      const { coreMap, vocabMap } = buildWordIndex();
+      const match = guessBaseWord(low, coreMap, vocabMap);
+
+      if ($("prInspWord")) $("prInspWord").textContent = match ? match.data.word : clean;
+      if ($("btnPrInspSpeak")) $("btnPrInspSpeak").disabled = false;
+      if ($("btnPrAddVocab")) $("btnPrAddVocab").disabled = false;
+
+      const dictLinks = `
+        <div class="az-dict-links">
+          <span>外部词典：</span>
+          <a href="https://dictionary.cambridge.org/zhs/词典/英语-汉语-简体/${encodeURIComponent(clean)}" target="_blank" rel="noopener">剑桥 ↗</a>
+          <a href="https://www.youdao.com/result?word=${encodeURIComponent(clean)}&lang=en" target="_blank" rel="noopener">有道 ↗</a>
+        </div>`;
+
+      if (match && match.type === "vocab") {
+        const v = match.data;
+        if ($("prInspPhonetic")) $("prInspPhonetic").textContent = v.phonetic || "";
+        if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在生词本 (${esc(v.category)})</span>`;
+        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><b>释义：</b>${esc(v.meaning)}${v.note ? `<br><small class="muted">${esc(v.note)}</small>` : ""}</div>${dictLinks}`;
+        if ($("prAddMeaning")) $("prAddMeaning").value = v.meaning === "（待补充翻译）" ? "" : v.meaning;
+        if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "更新释义";
+      } else if (match && match.type === "core") {
+        const c = match.data;
+        const synStr = formatSynonymsInline(c);
+        if ($("prInspPhonetic")) $("prInspPhonetic").textContent = c.phonetic || "";
+        if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背串文词 (${esc(c.dayLabel)})</span>`;
+        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><b>${esc(c.pos || "")} ${esc(c.cn)}</b>${synStr ? `<br><small><b>同义替换：</b>${esc(synStr)}</small>` : ""}</div>${dictLinks}`;
+        if ($("prAddMeaning")) $("prAddMeaning").value = `${c.pos ? c.pos + " " : ""}${c.cn}`;
+        if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "存入生词本";
+      } else {
+        if ($("prInspPhonetic")) $("prInspPhonetic").textContent = "";
+        if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（自动查词中…）</span>`;
+        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-live-box" id="prLiveBox"><span class="muted">正在拉取音标与中文释义…</span></div>${dictLinks}`;
+        if ($("prAddMeaning")) $("prAddMeaning").value = "";
+        if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "加入生词本";
+
+        if (App && typeof App.lookupWordOnline === "function") {
+          const mySeq = ++prLookupSeq;
+          App.lookupWordOnline(clean).then((res) => {
+            if (mySeq !== prLookupSeq || prSelectedToken !== clean) return;
+            const liveBox = $("prLiveBox");
+            if (!res) {
+              if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（可手动填写释义）</span>`;
+              if (liveBox) liveBox.innerHTML = `<span class="muted">暂未查到该词条，可点下方外部词典查看。</span>`;
+              return;
+            }
+            prLiveLookup = res;
+            if ($("prInspPhonetic")) $("prInspPhonetic").textContent = res.phonetic || "";
+            if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（已补全，一键入库）</span>`;
+            if ($("prAddMeaning") && !$("prAddMeaning").value.trim()) {
+              $("prAddMeaning").value = `${res.pos ? res.pos + " " : ""}${res.cn || ""}`.trim();
+            }
+            if (liveBox) {
+              liveBox.innerHTML = `
+                <div><b>${esc(res.pos || "")} ${esc(res.cn || "")}</b></div>
+                ${res.synonyms && res.synonyms.length ? `<div style="margin-top:4px;font-size:11.5px;"><b>高频同义词：</b>${esc(res.synonyms.join(" / "))}</div>` : ""}
+              `;
+            }
+          });
+        }
+      }
+    }
+
+    function updateTransBtn() {
+      const btn = $("btnPrTranslate");
+      const lbl = $("btnPrTranslateLbl");
+      if (btn) btn.classList.toggle("is-active", prShowTrans);
+      if (lbl) lbl.textContent = prShowTrans ? "隐藏译文" : "中文译文";
+    }
+
+    function scanRawText(rawText, savedTranslations = null) {
+      const raw = String(rawText || "").trim();
+      if (!raw) {
+        App.toast("请先粘贴这篇原文");
+        return false;
+      }
+      prParagraphs = raw.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+      prTranslations = Array.isArray(savedTranslations) && savedTranslations.length === prParagraphs.length
+        ? [...savedTranslations]
+        : null;
+      prShowTrans = Boolean(prTranslations);
+      prSelectedToken = "";
+      pasteStage.classList.add("hidden");
+      readerStage.classList.remove("hidden");
+      updateTransBtn();
+      renderArticleHtml();
+      return true;
+    }
+
+    function resetInlineReader() {
+      prParagraphs = [];
+      prTranslations = null;
+      prShowTrans = false;
+      prSelectedToken = "";
+      prLastResult = { coreList: [], vocabList: [], newList: [] };
+      readerStage.classList.add("hidden");
+      pasteStage.classList.remove("hidden");
+      articleView.innerHTML = "";
+      if ($("prInspWord")) $("prInspWord").textContent = "点击左侧任意单词";
+      if ($("prInspPhonetic")) $("prInspPhonetic").textContent = "";
+      if ($("prInspStatus")) $("prInspStatus").textContent = "点文中高亮或灰色词，右侧立刻出释义并可存入生词本";
+      if ($("prInspDict")) $("prInspDict").innerHTML = "";
+      if ($("prAddMeaning")) $("prAddMeaning").value = "";
+      if ($("btnPrInspSpeak")) $("btnPrInspSpeak").disabled = true;
+      if ($("btnPrAddVocab")) $("btnPrAddVocab").disabled = true;
+      updateTransBtn();
+    }
+
+    if ($("btnPrInlineScan")) {
+      $("btnPrInlineScan").addEventListener("click", () => {
+        const raw = ($("prExcerpt") && $("prExcerpt").value) || "";
+        scanRawText(raw, null);
+      });
+    }
+
+    if ($("btnPrEditRaw")) {
+      $("btnPrEditRaw").addEventListener("click", () => {
+        readerStage.classList.add("hidden");
+        pasteStage.classList.remove("hidden");
+        if ($("prExcerpt")) $("prExcerpt").focus();
+      });
+    }
+
+    if ($("btnPrTranslate")) {
+      $("btnPrTranslate").addEventListener("click", async () => {
+        if (!prParagraphs.length) return;
+        if (prShowTrans) {
+          prShowTrans = false;
+          updateTransBtn();
+          renderArticleHtml();
+          return;
+        }
+        if (prTranslations && prTranslations.length === prParagraphs.length) {
+          prShowTrans = true;
+          updateTransBtn();
+          renderArticleHtml();
+          return;
+        }
+        const btn = $("btnPrTranslate");
+        const lbl = $("btnPrTranslateLbl");
+        if (btn) btn.disabled = true;
+        if (lbl) lbl.textContent = "翻译中…";
+        try {
+          const result = await translateParagraphsBatch(prParagraphs);
+          const hasAny = result.some(Boolean);
+          if (!hasAny) {
+            App.toast("暂时无法连接翻译服务，请检查网络后重试");
+            return;
+          }
+          prTranslations = result;
+          prShowTrans = true;
+          updateTransBtn();
+          renderArticleHtml();
+        } finally {
+          if (btn) btn.disabled = false;
+          updateTransBtn();
+        }
+      });
+    }
+
+    articleView.addEventListener("click", (e) => {
+      const tok = e.target.closest("[data-pr-word]");
+      if (!tok) return;
+      articleView.querySelectorAll(".az-tok.active").forEach((el) => el.classList.remove("active"));
+      tok.classList.add("active");
+      inspectInlineWord(tok.dataset.prWord);
+    });
+
+    if ($("prListTabs")) {
+      $("prListTabs").addEventListener("click", (e) => {
+        const p = e.target.closest("[data-pr-ltab]");
+        if (!p) return;
+        $("prListTabs").querySelectorAll(".pill").forEach((x) => x.classList.remove("active"));
+        p.classList.add("active");
+        prListTab = p.dataset.prLtab;
+        renderSideWordList();
+      });
+    }
+
+    if ($("prWordList")) {
+      $("prWordList").addEventListener("click", (e) => {
+        const pick = e.target.closest("[data-pr-pick]");
+        if (!pick) return;
+        inspectInlineWord(pick.dataset.prPick);
+      });
+    }
+
+    if ($("btnPrInspSpeak")) {
+      $("btnPrInspSpeak").addEventListener("click", () => {
+        if (prSelectedToken) App.speak(prSelectedToken);
+      });
+    }
+
+    if ($("btnPrAddVocab")) {
+      $("btnPrAddVocab").addEventListener("click", () => {
+        if (!prSelectedToken) return;
+        const meaning = ($("prAddMeaning") && $("prAddMeaning").value.trim()) || "";
+        const cat = ($("prAddCat") && $("prAddCat").value) || "听力拼写";
+        const src = ($("prSource") && $("prSource").value.trim()) || "剑雅真题";
+        const live = prLiveLookup && prLiveLookup.word && prLiveLookup.word.toLowerCase() === prSelectedToken.toLowerCase() ? prLiveLookup : null;
+        const noteParts = [];
+        if (live && live.synonyms && live.synonyms.length) noteParts.push(`同义替换：${live.synonyms.join(" / ")}`);
+        if (src) noteParts.push(`来自真题：${src}`);
+        App.addWord({
+          word: prSelectedToken,
+          phonetic: live ? live.phonetic : "",
+          meaning,
+          category: cat,
+          synonyms: live ? live.synonyms : [],
+          enDef: live ? live.enDef : "",
+          example: live ? live.example : "",
+          note: noteParts.join(" · "),
+          autoEnrich: !meaning
+        });
+        renderArticleHtml();
+        inspectInlineWord(prSelectedToken);
+      });
+    }
+
+    window.IELTSPracticeReader = {
+      scan: scanRawText,
+      reset: resetInlineReader,
+      getTranslations: () => (Array.isArray(prTranslations) && prTranslations.length ? prTranslations : null),
+      refreshWordIndex: () => { if (prParagraphs.length) renderArticleHtml(); }
+    };
   }
 
   // ==================== TODAY'S ROUTE（8 步路线卡：现在做哪一步 · 怎么做 · 做完自动打勾） ====================

@@ -6773,27 +6773,276 @@ body.dark .cd-add { color: #86efac; background: rgba(74, 222, 128, 0.22); }
   background: var(--border);
 }
 
-/* Horizontal 2-Column Practice Entry Card */
-.pr-form-horizontal {
+/* Quick Single-Part / Single-Passage Switcher Pills */
+.pr-quick-parts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pr-part-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.pr-part-pill:hover {
+  border-color: rgba(0, 113, 227, 0.45);
+  color: var(--text);
+}
+.pr-part-pill:active {
+  transform: scale(0.96);
+}
+.pr-part-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+.pr-part-pill.is-done:not(.active) {
+  border-color: rgba(36, 138, 61, 0.32);
+  color: #248a3d;
+  background: rgba(52, 199, 89, 0.08);
+}
+body.dark .pr-part-pill.is-done:not(.active) {
+  color: #30d158;
+  background: rgba(48, 209, 88, 0.12);
+}
+.pr-part-chk {
+  font-size: 11px;
+  line-height: 1;
+}
+
+/* Foolproof 3-Step Linear Workbench */
+.pr-linear-step {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.pr-linear-step.pr-step-last {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.pr-stage-inline-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.pr-stage-num.is-s3 {
+  background: rgba(142, 142, 147, 0.14);
+  color: var(--text-sub);
+}
+.pr-step1-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 0.92fr) minmax(0, 1.38fr);
-  gap: 24px;
+  grid-template-columns: minmax(210px, 1.9fr) minmax(90px, 0.85fr) minmax(80px, 0.72fr) minmax(90px, 0.8fr) minmax(135px, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-top: 10px;
+}
+.pr-step1-grid > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+/* Step 2: Paste Stage + Inline Reader */
+.pr-paste-stage {
+  margin-top: 10px;
+}
+.pr-paste-area {
+  min-height: 112px;
+  font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+.pr-paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.pr-paste-tip {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pr-reader-stage {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+.pr-reader-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.pr-reader-counts,
+.pr-reader-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#btnPrTranslate.is-active {
+  background: rgba(0, 113, 227, 0.1);
+  border-color: rgba(0, 113, 227, 0.35);
+  color: var(--primary);
+}
+.pr-reader-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.68fr) minmax(290px, 0.92fr);
+  gap: 0;
   align-items: start;
-  padding-top: 16px;
 }
-.pr-stage-left {
-  padding: 0 24px 0 0 !important;
-  border-bottom: none !important;
-  border-right: 1px solid var(--border) !important;
+.pr-reader-article {
+  padding: 18px 22px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15.5px;
+  line-height: 1.85;
+  color: var(--text);
+  max-height: 560px;
+  overflow-y: auto;
 }
-.pr-stage-right {
-  padding: 0 !important;
-  border-bottom: none !important;
+.pr-para-block {
+  margin-bottom: 14px;
 }
-.pr-form-head-right {
+.pr-para-block:last-child {
+  margin-bottom: 0;
+}
+.pr-para-en {
+  margin: 0;
+}
+.pr-para-cn {
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  border-left: 2.5px solid rgba(0, 113, 227, 0.35);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-alt);
+  font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-sub);
+}
+.pr-reader-side {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.pr-inline-insp,
+.pr-inline-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.pr-inline-list .az-word-list {
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+/* Step 3: Collapsible Optional Error Review + Finish Bar */
+.pr-err-drawer {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  padding: 10px 14px;
+}
+.pr-err-summary {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.pr-err-summary::-webkit-details-marker {
+  display: none;
+}
+.pr-err-caret {
+  width: 13px;
+  height: 13px;
+  color: var(--text-muted);
+  margin-left: auto;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  flex-shrink: 0;
+}
+.pr-err-drawer[open] .pr-err-caret {
+  transform: rotate(180deg);
+}
+.pr-err-body {
+  margin-top: 12px !important;
+  margin-bottom: 2px !important;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.pr-finish-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.pr-finish-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pr-record-card.is-just-saved {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.14);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+@media (max-width: 960px) {
+  .pr-top-metrics {
+    margin-left: 0;
+    width: 100%;
+    justify-content: space-around;
+  }
+  .pr-step1-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pr-step1-grid .pr-s1-src {
+    grid-column: 1 / -1;
+  }
+  .pr-reader-split {
+    grid-template-columns: 1fr;
+  }
+  .pr-reader-article {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 380px;
+  }
+  .pr-reader-side {
+    max-height: none;
+  }
+  .pr-rec-body.has-both,
+  .pr-rec-body.is-meta-only .pr-rec-meta-col {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* Full-Width Horizontal Saved Archive */
@@ -6920,27 +7169,6 @@ body.dark .pill-tag.is-read {
   min-width: 102px;
   flex-shrink: 0;
   font-weight: 600;
-}
-
-@media (max-width: 960px) {
-  .pr-top-metrics {
-    margin-left: 0;
-    width: 100%;
-    justify-content: space-around;
-  }
-  .pr-form-horizontal {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-  .pr-stage-left {
-    padding: 0 0 14px 0 !important;
-    border-right: none !important;
-    border-bottom: 1px solid var(--border) !important;
-  }
-  .pr-rec-body.has-both,
-  .pr-rec-body.is-meta-only .pr-rec-meta-col {
-    grid-template-columns: 1fr;
-  }
 }
 
 .pr-mode-bar {

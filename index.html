@@ -18,11 +18,11 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261130a" />
-  <link rel="stylesheet" href="modules.css?v=20261130a" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261130a" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261130a" />
-  <link rel="apple-touch-icon" href="favicon.svg?v=20261130a" />
+  <link rel="stylesheet" href="styles.css?v=20261130b" />
+  <link rel="stylesheet" href="modules.css?v=20261130b" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261130b" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261130b" />
+  <link rel="apple-touch-icon" href="favicon.svg?v=20261130b" />
   <script>
     (function () {
       try {
@@ -736,26 +736,20 @@
             <span class="hidden" id="statReadCount"></span>
             <span class="hidden" id="statReadAcc"></span>
           </div>
-          <div class="pr-mode-actions">
-            <button class="btn btn-sm btn-primary" id="btnOpenAnalyzer" type="button">
-              <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path></svg>
-              <span>真题原文词频雷达</span>
-            </button>
-          </div>
         </div>
 
-        <!-- Daily Assigned Cambridge Test & Next-Day Preview -->
+        <!-- Daily Single-Part / Single-Passage Schedule + Instant Part Switcher -->
         <div class="pr-plan-banner" id="prPlanBanner">
           <div class="pr-plan-main">
             <div class="pr-plan-row">
-              <span class="pr-plan-tag" id="prPlanDayTag">DAY 1 今日指定听力</span>
-              <strong class="pr-plan-title" id="prPlanTodayTitle">剑10 Test 1 Part 1 & Part 2</strong>
-              <span class="pr-plan-meta" id="prPlanTodayMeta">20 题 · 建议限时 15 分钟</span>
+              <span class="pr-plan-tag" id="prPlanDayTag">DAY 1 · 今日听力</span>
+              <strong class="pr-plan-title" id="prPlanTodayTitle">剑10 Test 1 Part 1</strong>
+              <span class="pr-plan-meta" id="prPlanTodayMeta">10 题 · 建议 8 分钟</span>
             </div>
-            <div class="pr-plan-sub" id="prPlanNextLine">下一篇预告（Day 2）：剑10 Test 2 Part 1 & Part 2</div>
+            <div class="pr-plan-sub" id="prPlanNextLine">下一篇（Day 2）：剑10 Test 1 Part 2</div>
           </div>
           <div class="pr-plan-btns">
-            <button type="button" class="btn btn-outline btn-sm" id="btnApplyTodayPlan">一键填入今日真题</button>
+            <div class="pr-quick-parts" id="prQuickParts" aria-label="切换本套不同篇目"></div>
             <button type="button" class="btn btn-ghost btn-sm pr-sched-toggle" id="btnToggleSchedule" aria-expanded="false">
               <span class="pr-sched-toggle-lbl">排期预览</span>
               <svg class="pr-sched-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
@@ -766,12 +760,12 @@
       </div>
 
       <div class="practice-layout">
-        <!-- Full-Width Horizontal 2-Column Practice Workbench -->
+        <!-- Foolproof 3-Step Linear Practice Workbench -->
         <div class="card practice-form-card">
           <div class="pr-form-head">
             <div>
-              <h2 id="practiceFormTitle">记录今日听力训练</h2>
-              <p class="muted" id="practiceFormSub">严格分两步：先填限时盲做原始对题数，再做错题精听并导入原文留档。</p>
+              <h2 id="practiceFormTitle">单篇听力训练工作台</h2>
+              <p class="muted" id="practiceFormSub">一篇一篇来：填首做成绩 → 贴原文扫生词并翻译 → 有错题再随手记两行 → 存档完成。</p>
             </div>
             <div class="pr-form-head-right">
               <span class="pr-live-score hidden" id="prLiveScorePreview"></span>
@@ -781,79 +775,152 @@
           <input type="hidden" id="prEditId" value="" />
           <input type="hidden" id="prType" value="listening" />
 
-          <div class="pr-form-horizontal">
-            <!-- STAGE 1 (Left Half): Timed First Attempt -->
-            <div class="pr-stage-block pr-stage-left">
-              <div class="pr-stage-head">
-                <span class="pr-stage-num">01</span>
-                <span class="pr-stage-title" id="prStage1Title">第一步 · 限时盲做原始成绩（精听前第一遍）</span>
-              </div>
-              <p class="pr-stage-hint" id="prStage1Hint">先在雅思哥原速限时盲做一遍对答案，把<strong>还没精听前的真实首做对题数</strong>填在这里，用来准确估算雅思分数。</p>
-
-              <div class="pr-grid-source">
-                <div>
-                  <label class="pr-field-lbl" id="prSourceLabel">真题来源（听力）</label>
-                  <input type="text" id="prSource" class="text-input full-width" placeholder="例如：剑10 Test 1 Part 1 & Part 2" />
-                </div>
-                <div>
-                  <label class="pr-field-lbl">练习日期</label>
-                  <input type="date" id="prDate" class="text-input full-width" />
-                </div>
-              </div>
-
-              <div class="form-row-3 pr-grid-scores">
-                <div>
-                  <label class="pr-field-lbl" id="prCorrectLabel">首做对题数（非精听）</label>
-                  <input type="number" id="prCorrect" class="text-input full-width pr-num-input" min="0" max="40" placeholder="如 15" />
-                </div>
-                <div>
-                  <label class="pr-field-lbl">总题数</label>
-                  <input type="number" id="prTotal" class="text-input full-width pr-num-input" min="1" max="40" value="20" />
-                </div>
-                <div>
-                  <label class="pr-field-lbl">限时用时（分钟）</label>
-                  <input type="number" id="prMinutes" class="text-input full-width pr-num-input" min="1" placeholder="如 15" />
-                </div>
-              </div>
+          <!-- STEP 01: Score Row -->
+          <div class="pr-linear-step">
+            <div class="pr-stage-head">
+              <span class="pr-stage-num">01</span>
+              <span class="pr-stage-title" id="prStage1Title">填限时首做成绩</span>
+              <span class="pr-stage-inline-hint" id="prStage1Hint">在雅思哥限时盲做完这一篇后，填真实对题数</span>
             </div>
 
-            <!-- STAGE 2 (Right Half): Intensive Review & Import Transcript / Passage -->
-            <div class="pr-stage-block pr-stage-right">
-              <div class="pr-stage-head">
-                <span class="pr-stage-num is-s2">02</span>
-                <span class="pr-stage-title" id="prStage2Title">第二步 · 错题精听复盘 & 导入精听原文</span>
+            <div class="pr-step1-grid">
+              <div class="pr-s1-src">
+                <label class="pr-field-lbl" id="prSourceLabel">篇目名称</label>
+                <input type="text" id="prSource" class="text-input full-width" placeholder="例如：剑10 Test 1 Part 1" />
               </div>
-
-              <div class="pr-grid-notes">
-                <div class="form-group">
-                  <label class="pr-field-lbl" id="prSynLabel">同义替换积累（每行：题干词 = 原文词）</label>
-                  <textarea id="prSynonyms" class="textarea-input full-width" rows="3" placeholder="mandatory = compulsory&#10;reserve = book&#10;expense = cost"></textarea>
-                </div>
-
-                <div class="form-group">
-                  <label class="pr-field-lbl" id="prNotesLabel">错题复盘 / 精听卡壳点</label>
-                  <textarea id="prNotes" class="textarea-input full-width" rows="3" placeholder="记录漏听词、连读弱读、拼写或干扰项，如：Q7 receipt 拼错"></textarea>
-                </div>
+              <div>
+                <label class="pr-field-lbl" id="prCorrectLabel">做对题数</label>
+                <input type="number" id="prCorrect" class="text-input full-width pr-num-input" min="0" max="40" placeholder="如 8" />
               </div>
-
-              <div class="form-group" style="margin-bottom:0;">
-                <label class="pr-field-lbl" id="prExcerptLabel">导入精听原文片段（保存后可在下方划词高亮 & 词频雷达扫生词）</label>
-                <textarea id="prExcerpt" class="textarea-input full-width" rows="3" placeholder="把本篇精听的对话/独白原文或错题对应段落粘贴在这里（选填）..."></textarea>
+              <div>
+                <label class="pr-field-lbl">总题数</label>
+                <input type="number" id="prTotal" class="text-input full-width pr-num-input" min="1" max="40" value="10" />
+              </div>
+              <div>
+                <label class="pr-field-lbl">用时（分）</label>
+                <input type="number" id="prMinutes" class="text-input full-width pr-num-input" min="1" placeholder="如 8" />
+              </div>
+              <div>
+                <label class="pr-field-lbl">练习日期</label>
+                <input type="date" id="prDate" class="text-input full-width" />
               </div>
             </div>
           </div>
 
-          <div class="form-actions pr-form-actions">
-            <button class="btn btn-primary" id="btnSavePractice">保存听力记录</button>
-            <button class="btn btn-ghost hidden" id="btnCancelPracticeEdit">取消编辑</button>
+          <!-- STEP 02: Paste Passage -> Inline Radar Scan + Word Lookup + Bilingual Translation -->
+          <div class="pr-linear-step">
+            <div class="pr-stage-head">
+              <span class="pr-stage-num is-s2">02</span>
+              <span class="pr-stage-title" id="prStage2Title">贴入原文 · 原地扫生词与双语翻译</span>
+              <span class="pr-stage-inline-hint" id="prExcerptLabel">粘贴后点击扫描，可逐词查义入生词本并一键中文翻译</span>
+            </div>
+
+            <!-- 2A: Raw Paste Stage -->
+            <div class="pr-paste-stage" id="prPasteStage">
+              <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="把刚做完的这一篇听力原文粘贴到这里，点击下方按钮立即标出生词、查词并翻译…"></textarea>
+              <div class="pr-paste-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btnPrInlineScan">
+                  <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path></svg>
+                  <span id="btnPrInlineScanLbl">扫描生词并开始精听</span>
+                </button>
+                <span class="pr-paste-tip">也可以不贴原文，直接跳到最下方存档本次成绩</span>
+              </div>
+            </div>
+
+            <!-- 2B: Inline Interactive Reader Stage (Replaces Separate Modal Flow) -->
+            <div class="pr-reader-stage hidden" id="prReaderStage">
+              <div class="pr-reader-bar">
+                <div class="pr-reader-counts">
+                  <span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背高频词 <b id="prCntCore">0</b></span>
+                  <span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 生词本 <b id="prCntVocab">0</b></span>
+                  <span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词 <b id="prCntNew">0</b></span>
+                </div>
+                <div class="pr-reader-tools">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnPrTranslate">
+                    <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"></path><path d="M4 14l6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="M22 22l-5-10-5 10"></path><path d="M14 18h6"></path></svg>
+                    <span id="btnPrTranslateLbl">中文译文</span>
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPrEditRaw">修改原文</button>
+                </div>
+              </div>
+
+              <div class="pr-reader-split">
+                <div class="pr-reader-article" id="prArticleView"></div>
+
+                <div class="pr-reader-side">
+                  <div class="az-inspector pr-inline-insp">
+                    <div class="az-insp-head">
+                      <div style="min-width:0;">
+                        <strong class="az-insp-word" id="prInspWord">点击左侧任意单词</strong>
+                        <span class="phonetic" id="prInspPhonetic"></span>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btnPrInspSpeak" disabled>
+                        <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                        <span>英音</span>
+                      </button>
+                    </div>
+                    <div class="az-insp-status" id="prInspStatus">点文中高亮或灰色词，右侧立刻出释义并可存入生词本</div>
+                    <div class="az-insp-dict" id="prInspDict"></div>
+                    <div class="az-insp-add">
+                      <input type="text" id="prAddMeaning" class="text-input input-sm" placeholder="中文释义（自动补全，可修改）" />
+                      <div class="az-add-row">
+                        <select id="prAddCat" class="select-input select-sm">
+                          <option value="听力拼写">听力拼写</option>
+                          <option value="阅读同义">阅读同义</option>
+                          <option value="雅思哥生词">雅思哥生词</option>
+                          <option value="口语活词">口语活词</option>
+                        </select>
+                        <button type="button" class="btn btn-primary btn-sm" id="btnPrAddVocab" disabled>加入生词本</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="az-list-panel pr-inline-list">
+                    <div class="filter-pills" id="prListTabs">
+                      <button type="button" class="pill active" data-pr-ltab="new">未记录新词 (<span id="prTabNewCnt">0</span>)</button>
+                      <button type="button" class="pill" data-pr-ltab="matched">已匹配 (<span id="prTabMatchCnt">0</span>)</button>
+                    </div>
+                    <div class="az-word-list" id="prWordList"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- STEP 03: Optional Error Review (Collapsible) + Finish & Archive -->
+          <div class="pr-linear-step pr-step-last">
+            <details class="pr-err-drawer" id="prErrDrawer">
+              <summary class="pr-err-summary">
+                <span class="pr-stage-num is-s3">03</span>
+                <span class="pr-stage-title">错题复盘（选填）</span>
+                <span class="pr-stage-inline-hint">做错的题才需要记：哪题错了 + 题干和原文的同义替换；没错题直接跳过</span>
+                <svg class="pr-err-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              </summary>
+              <div class="pr-grid-notes pr-err-body">
+                <div class="form-group">
+                  <label class="pr-field-lbl" id="prNotesLabel">错题笔记（哪题错、为什么错）</label>
+                  <textarea id="prNotes" class="textarea-input full-width" rows="3" placeholder="如：Q7 receipt 拼错；Q4 漏听 however 后的改口答案"></textarea>
+                </div>
+                <div class="form-group">
+                  <label class="pr-field-lbl" id="prSynLabel">错题同义替换（每行：题干词 = 原文词）</label>
+                  <textarea id="prSynonyms" class="textarea-input full-width" rows="3" placeholder="compulsory = mandatory&#10;book = reserve&#10;cost = expense"></textarea>
+                </div>
+              </div>
+            </details>
+
+            <div class="form-actions pr-finish-bar">
+              <button type="button" class="btn btn-primary" id="btnSavePractice">完成本篇并存档</button>
+              <button type="button" class="btn btn-ghost hidden" id="btnCancelPracticeEdit">取消编辑</button>
+              <span class="pr-finish-hint">存档后自动收入下方历史记录，并打勾今日学习步骤</span>
+            </div>
           </div>
         </div>
 
         <!-- Full-Width Horizontal Saved Archive -->
-        <div class="practice-list-col">
+        <div class="practice-list-col" id="practiceArchiveWrap">
           <div class="pr-archive-bar">
-            <h3 class="pr-archive-title" id="prArchiveTitle">已保存的听力记录</h3>
-            <span class="pr-archive-hint">选中原文英文可黄 / 红高亮、查词或存生词本</span>
+            <h3 class="pr-archive-title" id="prArchiveTitle">已存档的听力记录</h3>
+            <span class="pr-archive-hint">点任意记录的「载入精听 / 精读」可随时回到上方继续查词与看译文</span>
           </div>
           <div id="practiceRecordsList" class="records-stack"></div>
         </div>
@@ -1694,8 +1761,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261130a"></script>
-  <script src="app.js?v=20261130a"></script>
-  <script src="modules.js?v=20261130a"></script>
+  <script src="data.js?v=20261130b"></script>
+  <script src="app.js?v=20261130b"></script>
+  <script src="modules.js?v=20261130b"></script>
 </body>
 </html>

@@ -1963,87 +1963,68 @@
   function getCambridgePlanForDay(daySeq, mode) {
     const d = Math.max(1, Math.min(58, Number(daySeq) || 1));
     if (mode === "listening") {
-      if (d <= 18) {
-        // Stage 1 (Day 1-18): 剑10-12 夯实 Part 1 & 2 为主，每 3 天穿插 1 次 Part 3 & 4
-        const stage1 = [
-          { src: "剑10 Test 1 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 保分基石（冲 17/20）" },
-          { src: "剑10 Test 2 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 保分基石（冲 17/20）" },
-          { src: "剑10 Test 1 Part 3 & Part 4", total: 20, min: 18, note: "阶段一 · 学术段初适应" },
-          { src: "剑10 Test 3 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 地图/信息填空稳准" },
-          { src: "剑10 Test 4 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 拼写与单复数零失误" },
-          { src: "剑10 Test 2 Part 3 & Part 4", total: 20, min: 18, note: "阶段一 · 学术替换词精听" },
-          { src: "剑11 Test 1 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 剑11 生活场景" },
-          { src: "剑11 Test 2 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 干扰项改口识别" },
-          { src: "剑11 Test 1 Part 3 & Part 4", total: 20, min: 18, note: "阶段一 · 讨论题态度抓取" },
-          { src: "剑11 Test 3 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 冲 18/20" },
-          { src: "剑11 Test 4 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 冲 18/20" },
-          { src: "剑11 Test 2 Part 3 & Part 4", total: 20, min: 18, note: "阶段一 · Part 4 笔记填空" },
-          { src: "剑12 Test 5 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 剑12 实战提速" },
-          { src: "剑12 Test 6 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 剑12 实战提速" },
-          { src: "剑12 Test 5 Part 3 & Part 4", total: 20, min: 18, note: "阶段一 · 学术长难句精听" },
-          { src: "剑12 Test 7 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 冲 18/20" },
-          { src: "剑12 Test 8 Part 1 & Part 2", total: 20, min: 15, note: "阶段一 · 阶段一收官" },
-          { src: "剑13 Test 1 全套 Part 1–4", total: 40, min: 30, note: "阶段一验收 · 首次 40 题整套模考" }
-        ];
-        return stage1[d - 1];
-      }
-      if (d <= 42) {
-        // Stage 2 (Day 19-42): 剑13-16 整套 40 题限时与错题段精听交替
-        const idx = d - 19;
-        const books = [13, 14, 15, 16];
-        const testIdx = Math.floor(idx / 2);
-        const book = books[Math.min(3, Math.floor(testIdx / 4))];
-        const tNum = (testIdx % 4) + 1;
-        if (idx % 2 === 0) {
-          return { src: `剑${book} Test ${tNum} 全套 Part 1–4`, total: 40, min: 30, note: "阶段二 · 整套原速限时盲做（冲 23+/40）" };
-        }
-        return { src: `剑${book} Test ${tNum} Part 3 & Part 4 精听复刷`, total: 20, min: 20, note: "阶段二 · 错题段盲听 + 拆解同义替换" };
-      }
-      // Stage 3 (Day 43-58): 剑17-19 全真机考 40 题连考
-      const idx = d - 43;
-      if (idx < 12) {
-        const book = 17 + Math.floor(idx / 4);
-        const tNum = (idx % 4) + 1;
-        return { src: `剑${book} Test ${tNum} 全套 Part 1–4`, total: 40, min: 30, note: "阶段三 · 全真机考模考（稳 23+ 冲 26/40）" };
-      }
-      return { src: `考前错题复盘套卷 #${idx - 11}（剑17–19 错题回听）`, total: 40, min: 30, note: "阶段三 · 考前保温防失误" };
-    }
-
-    // READING SCHEDULE (Day 1-58)
-    if (d <= 18) {
-      // Stage 1 (Day 1-18): 剑10-12 逐篇限时 20 分钟精研
-      const pIdx = d - 1;
-      const pNum = (pIdx % 3) + 1;
-      const tAbs = Math.floor(pIdx / 3); // 0..5 -> 剑10 T1-T4, 剑11 T1-T2
-      const book = tAbs < 4 ? 10 : 11;
-      const tNum = tAbs < 4 ? tAbs + 1 : (tAbs - 4) + 1;
-      const total = pNum === 3 ? 14 : 13;
+      // One Part at a time (10 questions / Part): 剑10 -> 剑19 循序渐进
+      const listenCatalog = [
+        // 剑10 Test 1-4 (16 parts)
+        ...Array.from({ length: 16 }, (_, i) => ({
+          book: 10, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
+        })),
+        // 剑11 Test 1-4 (16 parts)
+        ...Array.from({ length: 16 }, (_, i) => ({
+          book: 11, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
+        })),
+        // 剑12 Test 5-8 (16 parts)
+        ...Array.from({ length: 16 }, (_, i) => ({
+          book: 12, test: Math.floor(i / 4) + 5, part: (i % 4) + 1
+        })),
+        // 剑13 Test 1-2 + 剑14 Test 1 (10 parts)
+        ...Array.from({ length: 8 }, (_, i) => ({
+          book: 13, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
+        })),
+        { book: 14, test: 1, part: 1 },
+        { book: 14, test: 1, part: 2 }
+      ];
+      const item = listenCatalog[Math.min(d - 1, listenCatalog.length - 1)];
+      const min = item.part <= 2 ? 8 : 9;
+      const partNote = item.part === 1
+        ? "生活对话 · 保分冲 9/10"
+        : item.part === 2
+        ? "独白/地图 · 注意干扰改口"
+        : item.part === 3
+        ? "学术讨论 · 抓态度与同义替换"
+        : "学术讲座 · 笔记填空精听";
       return {
-        src: `剑${book} Test ${tNum} Passage ${pNum}`,
-        total,
-        min: 20,
-        note: pNum === 1 ? "阶段一 · Passage 1 冲 10+/13" : pNum === 2 ? "阶段一 · Passage 2 抓同义替换" : "阶段一 · Passage 3 练定位取舍"
+        src: `剑${item.book} Test ${item.test} Part ${item.part}`,
+        book: item.book,
+        test: item.test,
+        part: item.part,
+        total: 10,
+        min,
+        note: partNote
       };
     }
-    if (d <= 42) {
-      // Stage 2 (Day 19-42): 剑13-16 过渡到整套 60 分钟限时
-      const idx = d - 19;
-      const books = [13, 14, 15, 16];
-      const testIdx = Math.floor(idx / 2);
-      const book = books[Math.min(3, Math.floor(testIdx / 4))];
-      const tNum = (testIdx % 4) + 1;
-      if (idx % 2 === 0) {
-        return { src: `剑${book} Test ${tNum} Passage 1 & Passage 2`, total: 26, min: 38, note: "阶段二 · 双篇连做控速（保 18+/26）" };
-      }
-      return { src: `剑${book} Test ${tNum} Passage 3（含全套同义复盘）`, total: 14, min: 22, note: "阶段二 · 难题突破 + 真题雷达扫词" };
-    }
-    const idx = d - 43;
-    if (idx < 12) {
-      const book = 17 + Math.floor(idx / 4);
-      const tNum = (idx % 4) + 1;
-      return { src: `剑${book} Test ${tNum} 全套 Passage 1–3`, total: 40, min: 60, note: "阶段三 · 60 分钟全真机考模考（稳 23+ 冲 27/40）" };
-    }
-    return { src: `考前高频题型回刷 #${idx - 11}（TFNG / 配对题复盘）`, total: 40, min: 60, note: "阶段三 · 保持手感稳 6.0+" };
+
+    // READING SCHEDULE (One Passage at a time: 剑10 -> 剑19)
+    const readTests = [
+      { book: 10, test: 1 }, { book: 10, test: 2 }, { book: 10, test: 3 }, { book: 10, test: 4 },
+      { book: 11, test: 1 }, { book: 11, test: 2 }, { book: 11, test: 3 }, { book: 11, test: 4 },
+      { book: 12, test: 5 }, { book: 12, test: 6 }, { book: 12, test: 7 }, { book: 12, test: 8 },
+      { book: 13, test: 1 }, { book: 13, test: 2 }, { book: 13, test: 3 }, { book: 13, test: 4 },
+      { book: 14, test: 1 }, { book: 14, test: 2 }, { book: 15, test: 1 }, { book: 16, test: 1 }
+    ];
+    const pIdx = d - 1;
+    const pNum = (pIdx % 3) + 1;
+    const tObj = readTests[Math.min(Math.floor(pIdx / 3), readTests.length - 1)];
+    const total = pNum === 3 ? 14 : 13;
+    return {
+      src: `剑${tObj.book} Test ${tObj.test} Passage ${pNum}`,
+      book: tObj.book,
+      test: tObj.test,
+      part: pNum,
+      total,
+      min: 20,
+      note: pNum === 1 ? "Passage 1 · 稳准冲 10+/13" : pNum === 2 ? "Passage 2 · 抓同义替换" : "Passage 3 · 练定位与取舍"
+    };
   }
 
   function estimatePracticeBand(records, type) {
@@ -2075,73 +2056,56 @@
 
     const isEditing = !!($("prEditId") && $("prEditId").value);
     if (!isEditing) {
-      if ($("practiceFormTitle")) $("practiceFormTitle").textContent = isListen ? "记录今日听力训练" : "记录今日阅读训练";
+      if ($("practiceFormTitle")) $("practiceFormTitle").textContent = isListen ? "单篇听力训练工作台" : "单篇阅读训练工作台";
       if ($("practiceFormSub")) {
         $("practiceFormSub").textContent = isListen
-          ? "严格分两步：先填限时盲做原始对题数（非精听），再精听错题并导入精听原文。"
-          : "严格分两步：先填 20 分钟限时首做对题数（非精读），再拆解同义替换并导入精读文章。";
+          ? "一篇一篇来：填首做成绩 → 贴原文扫生词并翻译 → 有错题再随手记两行 → 存档完成。"
+          : "一篇一篇来：填首做成绩 → 贴文章扫生词并翻译 → 有错题再随手记两行 → 存档完成。";
       }
-      if ($("btnSavePractice")) $("btnSavePractice").textContent = isListen ? "保存听力记录" : "保存阅读记录";
+      if ($("btnSavePractice")) $("btnSavePractice").textContent = "完成本篇并存档";
     }
 
-    if ($("prStage1Title")) $("prStage1Title").textContent = isListen ? "第一步 · 限时盲做原始成绩（精听前第一遍）" : "第一步 · 限时首做原始成绩（精读前第一遍）";
+    if ($("prStage1Title")) $("prStage1Title").textContent = "填限时首做成绩";
     if ($("prStage1Hint")) {
-      $("prStage1Hint").innerHTML = isListen
-        ? "先去雅思哥<strong>原速限时盲做第一遍（不要暂停、不要看原文）</strong>，把真实裸做对题数填在这里，用来准确估算听力分数。"
-        : "先去雅思哥<strong>限时首做（单篇 20 分钟 / 整套 60 分钟）</strong>，把还没查词精读前的真实首做对题数填在这里，用来准确估算阅读分数。";
+      $("prStage1Hint").textContent = isListen
+        ? "在雅思哥限时盲做完这一篇（10 题）后，填真实首做对题数"
+        : "在雅思哥 20 分钟限时做完这一篇后，填真实首做对题数";
     }
-    if ($("prSourceLabel")) $("prSourceLabel").textContent = isListen ? "听力真题来源" : "阅读真题来源";
-    if ($("prSource")) $("prSource").placeholder = isListen ? "例如：剑10 Test 1 Part 1 & Part 2" : "例如：剑10 Test 1 Passage 1";
-    if ($("prCorrectLabel")) $("prCorrectLabel").textContent = isListen ? "首做对题数（非精听）" : "首做对题数（非精读）";
-    if ($("prStage2Title")) $("prStage2Title").textContent = isListen ? "第二步 · 错题精听复盘 & 导入精听原文" : "第二步 · 同义替换拆解 & 导入精读文章";
-    if ($("prSynLabel")) $("prSynLabel").textContent = "同义替换积累（每行：题干词 = 原文词）";
-    if ($("prNotesLabel")) {
-      $("prNotesLabel").textContent = isListen
-        ? "错题复盘 / 精听卡壳点"
-        : "错题复盘 / 精读卡壳点";
-    }
-    if ($("prNotes")) {
-      $("prNotes").placeholder = isListen
-        ? "记录漏听词、连读弱读、拼写或干扰项，如：Q7 receipt 拼错；Q14 漏听 however 后的改口"
-        : "记录定位偏差、同义替换或 TFNG 逻辑混淆，如：Q5 把 Not Given 选成 False";
-    }
+    if ($("prSourceLabel")) $("prSourceLabel").textContent = isListen ? "听力篇目" : "阅读篇目";
+    if ($("prSource")) $("prSource").placeholder = isListen ? "例如：剑10 Test 1 Part 1" : "例如：剑10 Test 1 Passage 1";
+    if ($("prCorrectLabel")) $("prCorrectLabel").textContent = "做对题数";
+    if ($("prStage2Title")) $("prStage2Title").textContent = isListen ? "贴入听力原文 · 原地扫生词与双语翻译" : "贴入阅读原文 · 原地扫生词与双语翻译";
     if ($("prExcerptLabel")) {
-      $("prExcerptLabel").textContent = isListen
-        ? "导入精听原文片段（保存后可在下方划词高亮，并一键「词频雷达」扫生词）"
-        : "导入精读文章 / 长难句段落（保存后可在下方划词高亮，并一键「词频雷达」扫生词）";
+      $("prExcerptLabel").textContent = "粘贴后点击扫描，可逐词查义存生词本并一键中文翻译";
     }
     if ($("prExcerpt")) {
       $("prExcerpt").placeholder = isListen
-        ? "把本篇精听的对话 / 独白原文粘贴在这里（选填）..."
-        : "把本篇精读的英文段落或整篇文章粘贴在这里（选填）...";
+        ? "把刚做完的这一篇听力原文粘贴到这里，点击下方按钮立即标出生词、查词并翻译…"
+        : "把刚做完的这一篇阅读文章粘贴到这里，点击下方按钮立即标出生词、查词并翻译…";
+    }
+    if ($("btnPrInlineScanLbl")) {
+      $("btnPrInlineScanLbl").textContent = isListen ? "扫描生词并开始精听" : "扫描生词并开始精读";
+    }
+    if ($("prAddCat")) $("prAddCat").value = isListen ? "听力拼写" : "阅读同义";
+    if ($("prSynLabel")) $("prSynLabel").textContent = "错题同义替换（每行：题干词 = 原文词）";
+    if ($("prNotesLabel")) $("prNotesLabel").textContent = "错题笔记（哪题错、为什么错）";
+    if ($("prNotes")) {
+      $("prNotes").placeholder = isListen
+        ? "如：Q7 receipt 拼错；Q4 漏听 however 后的改口答案"
+        : "如：Q5 把 Not Given 选成 False；Q11 没认出题干同义替换";
     }
 
-    // Update Daily Cambridge Schedule Banner & Next-Day Preview
+    // Update Daily Cambridge Schedule Banner & Quick Part/Passage Switcher
     const daySeq = getActiveDaySeqNumber();
     const todayPlan = getCambridgePlanForDay(daySeq, currentPracticeMode);
     const nextPlan = daySeq < 58 ? getCambridgePlanForDay(daySeq + 1, currentPracticeMode) : null;
-    if ($("prPlanDayTag")) $("prPlanDayTag").textContent = `DAY ${daySeq} · 今日指定${isListen ? "听力" : "阅读"}`;
+    if ($("prPlanDayTag")) $("prPlanDayTag").textContent = `DAY ${daySeq} · 今日${isListen ? "听力" : "阅读"}`;
     if ($("prPlanTodayTitle")) $("prPlanTodayTitle").textContent = todayPlan.src;
-    if ($("prPlanTodayMeta")) $("prPlanTodayMeta").textContent = `${todayPlan.total} 题 · 建议限时 ${todayPlan.min} 分钟 · ${todayPlan.note}`;
+    if ($("prPlanTodayMeta")) $("prPlanTodayMeta").textContent = `${todayPlan.total} 题 · 建议 ${todayPlan.min} 分钟 · ${todayPlan.note}`;
     if ($("prPlanNextLine")) {
       $("prPlanNextLine").textContent = nextPlan
-        ? `明日预告（Day ${daySeq + 1}）：${nextPlan.src}（${nextPlan.total} 题 · ${nextPlan.min} 分钟）`
+        ? `下一篇（Day ${daySeq + 1}）：${nextPlan.src}（${nextPlan.total} 题 · ${nextPlan.min} 分钟）`
         : "考前最后一天，保持节奏";
-    }
-    if ($("prScheduleDrawer")) {
-      const rows = [];
-      for (let d = daySeq; d <= Math.min(58, daySeq + 6); d++) {
-        const p = getCambridgePlanForDay(d, currentPracticeMode);
-        rows.push(`
-          <div class="pr-sched-row ${d === daySeq ? "is-today" : ""}" data-apply-sched="${escapeHtml(p.src)}" data-apply-total="${p.total}" data-apply-min="${p.min}">
-            <span class="pr-sched-day">Day ${d}${d === daySeq ? " · 今日" : ""}</span>
-            <strong class="pr-sched-src">${escapeHtml(p.src)}</strong>
-            <span class="pr-sched-meta">${p.total} 题 · ${p.min}m · ${escapeHtml(p.note)}</span>
-            <button type="button" class="btn btn-ghost btn-sm">填入</button>
-          </div>
-        `);
-      }
-      $("prScheduleDrawer").innerHTML = `<div class="pr-sched-head">未来 7 天${isListen ? "听力" : "阅读"}剑雅推进排期（点击任意一天可一键填入左侧）</div>${rows.join("")}`;
     }
 
     // Auto-prefill empty source & total when not editing
@@ -2150,9 +2114,50 @@
       if ($("prTotal")) $("prTotal").value = String(todayPlan.total);
     }
 
+    // Render quick single-part / single-passage pills for the active Test
+    const quickBox = $("prQuickParts");
+    if (quickBox && todayPlan.book && todayPlan.test) {
+      const curSrcVal = ($("prSource") && $("prSource").value.trim()) || todayPlan.src;
+      const doneSet = new Set(
+        (state.practiceRecords || [])
+          .filter((r) => r.type === currentPracticeMode)
+          .map((r) => String(r.source || "").trim().toLowerCase())
+      );
+      const count = isListen ? 4 : 3;
+      const pills = [];
+      for (let i = 1; i <= count; i++) {
+        const label = isListen ? `Part ${i}` : `Passage ${i}`;
+        const fullSrc = `剑${todayPlan.book} Test ${todayPlan.test} ${label}`;
+        const totalQ = isListen ? 10 : (i === 3 ? 14 : 13);
+        const mins = isListen ? (i <= 2 ? 8 : 9) : 20;
+        const isActive = curSrcVal.toLowerCase() === fullSrc.toLowerCase();
+        const isDone = doneSet.has(fullSrc.toLowerCase());
+        pills.push(
+          `<button type="button" class="pr-part-pill ${isActive ? "active" : ""} ${isDone ? "is-done" : ""}" data-quick-src="${escapeHtml(fullSrc)}" data-quick-total="${totalQ}" data-quick-min="${mins}" title="切换到 ${escapeHtml(fullSrc)}">${label}${isDone ? `<span class="pr-part-chk">✓</span>` : ""}</button>`
+        );
+      }
+      quickBox.innerHTML = pills.join("");
+    }
+
+    if ($("prScheduleDrawer")) {
+      const rows = [];
+      for (let d = daySeq; d <= Math.min(58, daySeq + 7); d++) {
+        const p = getCambridgePlanForDay(d, currentPracticeMode);
+        rows.push(`
+          <div class="pr-sched-row ${d === daySeq ? "is-today" : ""}" data-apply-sched="${escapeHtml(p.src)}" data-apply-total="${p.total}" data-apply-min="${p.min}">
+            <span class="pr-sched-day">Day ${d}${d === daySeq ? " · 今日" : ""}</span>
+            <strong class="pr-sched-src">${escapeHtml(p.src)}</strong>
+            <span class="pr-sched-meta">${p.total} 题 · ${p.min}m · ${escapeHtml(p.note)}</span>
+            <button type="button" class="btn btn-ghost btn-sm">选这篇</button>
+          </div>
+        `);
+      }
+      $("prScheduleDrawer").innerHTML = `<div class="pr-sched-head">未来 8 天${isListen ? "单篇听力" : "单篇阅读"}排期（点任意一行切换篇目）</div>${rows.join("")}`;
+    }
+
     if ($("prStatCountLabel")) $("prStatCountLabel").textContent = isListen ? "累计听力" : "累计阅读";
     if ($("prStatBandLabel")) $("prStatBandLabel").textContent = isListen ? "估算听力" : "估算阅读";
-    if ($("prArchiveTitle")) $("prArchiveTitle").textContent = isListen ? "已保存的听力记录" : "已保存的阅读记录";
+    if ($("prArchiveTitle")) $("prArchiveTitle").textContent = isListen ? "已存档的听力记录" : "已存档的阅读记录";
   }
 
   function renderPracticeRecords() {
@@ -2181,13 +2186,13 @@
 
     const isListen = currentPracticeMode === "listening";
     if ($("prArchiveTitle")) {
-      $("prArchiveTitle").textContent = `${isListen ? "已保存的听力记录" : "已保存的阅读记录"} (${activeList.length})`;
+      $("prArchiveTitle").textContent = `${isListen ? "已存档的听力记录" : "已存档的阅读记录"} (${activeList.length})`;
     }
     const list = $("practiceRecordsList");
     if (!activeList.length) {
       const daySeq = getActiveDaySeqNumber();
       const plan = getCambridgePlanForDay(daySeq, currentPracticeMode);
-      list.innerHTML = `<div class="card empty-state">还没有${isListen ? "听力" : "阅读"}记录。先去雅思哥限时盲做 <b>${escapeHtml(plan.src)}</b>，在上方第一步记下真实首做对题数，第二步导入${isListen ? "精听原文" : "精读文章"}与错题复盘。</div>`;
+      list.innerHTML = `<div class="card empty-state">还没有${isListen ? "听力" : "阅读"}存档。先做完 <b>${escapeHtml(plan.src)}</b>，在上方按 01 → 02 → 03 填成绩、贴原文扫词翻译，点「完成本篇并存档」就会显示在这里。</div>`;
       return;
     }
 
@@ -2196,6 +2201,7 @@
         const isRecListen = r.type === "listening";
         const typeLabel = isRecListen ? "听力精听" : "阅读精读";
         const switchLabel = isRecListen ? "转为阅读" : "转为听力";
+        const openLabel = isRecListen ? "载入精听" : "载入精读";
         const pct = r.total > 0 && r.correct !== "" ? Math.round((Number(r.correct) / Number(r.total)) * 100) : null;
         const synLines = (r.synonyms || "")
           .split("\n")
@@ -2206,11 +2212,12 @@
         const rawText = r.excerpt || "";
         const lineCount = rawText ? rawText.split(/\n/).length : 0;
         const isLongExcerpt = rawText.length > 420 || lineCount > 7;
+        const hasSavedTrans = Array.isArray(r.translations) && r.translations.length > 0;
 
         const excerptBlock = hasExcerpt ? `
           <div class="pr-rec-excerpt-col">
             <div class="pr-rec-col-head">
-              <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}</span>
+              <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}${hasSavedTrans ? " · 已含中文译文" : ""}</span>
               ${isLongExcerpt ? `<button type="button" class="btn btn-ghost btn-sm pr-expand-btn" data-pr-expand="${escapeHtml(r.id)}">展开全文</button>` : ""}
             </div>
             <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
@@ -2221,7 +2228,7 @@
           <div class="pr-rec-meta-col">
             ${synLines.length ? `
               <div class="pr-rec-meta-section">
-                <span class="field-label">同义替换积累</span>
+                <span class="field-label">错题同义替换</span>
                 <div class="synonym-chips">
                   ${synLines.map((line) => `<span class="syn-chip">${escapeHtml(line)}</span>`).join("")}
                 </div>
@@ -2229,7 +2236,7 @@
             ` : ""}
             ${r.notes ? `
               <div class="pr-rec-meta-section">
-                <span class="field-label">${isRecListen ? "错题复盘 / 精听卡壳点" : "错题复盘 / 精读卡壳点"}</span>
+                <span class="field-label">错题笔记</span>
                 <div class="record-notes">${escapeHtml(r.notes)}</div>
               </div>
             ` : ""}
@@ -2241,7 +2248,7 @@
           : (hasMeta && !hasExcerpt && synLines.length && r.notes ? "pr-rec-body is-meta-only" : "pr-rec-body");
 
         return `
-          <div class="record-card pr-record-card">
+          <div class="record-card pr-record-card" data-rec-card="${escapeHtml(r.id)}">
             <div class="record-top">
               <div class="pr-rec-head-left">
                 <span class="pill-tag ${isRecListen ? "is-listen" : "is-read"}">${typeLabel}</span>
@@ -2250,7 +2257,7 @@
                 ${r.correct !== "" ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
               </div>
               <div class="pr-rec-actions">
-                ${r.excerpt ? `<button class="btn btn-outline btn-sm" data-pr-analyze="${escapeHtml(r.id)}">${SF.spark} <span>词频雷达</span></button>` : ""}
+                ${r.excerpt ? `<button class="btn btn-outline btn-sm" data-pr-open-inline="${escapeHtml(r.id)}">${SF.spark} <span>${openLabel}</span></button>` : ""}
                 <button class="btn btn-ghost btn-sm" data-pr-switch-type="${escapeHtml(r.id)}" title="移动这条记录到${isRecListen ? "阅读工作台" : "听力工作台"}">${switchLabel}</button>
                 <button class="btn btn-ghost btn-sm" data-pr-edit="${escapeHtml(r.id)}">编辑</button>
                 <button class="btn btn-danger-ghost btn-sm" data-pr-del="${escapeHtml(r.id)}">删</button>
@@ -2268,7 +2275,7 @@
     $("prEditId").value = "";
     $("prSource").value = plan ? plan.src : "";
     $("prCorrect").value = "";
-    $("prTotal").value = plan ? String(plan.total) : (currentPracticeMode === "listening" ? "20" : "13");
+    $("prTotal").value = plan ? String(plan.total) : (currentPracticeMode === "listening" ? "10" : "13");
     $("prMinutes").value = "";
     $("prSynonyms").value = "";
     $("prNotes").value = "";
@@ -2276,6 +2283,8 @@
     $("prDate").value = todayStr();
     $("btnCancelPracticeEdit").classList.add("hidden");
     if ($("prLiveScorePreview")) $("prLiveScorePreview").classList.add("hidden");
+    if ($("prErrDrawer")) $("prErrDrawer").open = false;
+    if (window.IELTSPracticeReader) window.IELTSPracticeReader.reset();
     syncPracticeModeUI();
   }
 
@@ -3487,6 +3496,7 @@
         const plan = getCambridgePlanForDay(getActiveDaySeqNumber(), m);
         if ($("prSource")) $("prSource").value = plan.src;
         if ($("prTotal")) $("prTotal").value = String(plan.total);
+        if (changed && window.IELTSPracticeReader) window.IELTSPracticeReader.reset();
       }
       syncPracticeModeUI();
       renderPracticeRecords();
@@ -3507,13 +3517,26 @@
         }
       });
     }
-    if ($("btnApplyTodayPlan")) {
-      $("btnApplyTodayPlan").addEventListener("click", () => {
-        const plan = getCambridgePlanForDay(getActiveDaySeqNumber(), currentPracticeMode);
-        if ($("prSource")) $("prSource").value = plan.src;
-        if ($("prTotal")) $("prTotal").value = String(plan.total);
-        if ($("prMinutes") && !$("prMinutes").value) $("prMinutes").placeholder = `建议 ${plan.min}`;
-        showToast(`已填入今日指定真题：${plan.src}`);
+    if ($("prQuickParts")) {
+      $("prQuickParts").addEventListener("click", (e) => {
+        const pill = e.target.closest("[data-quick-src]");
+        if (!pill) return;
+        $("prEditId").value = "";
+        if ($("btnCancelPracticeEdit")) $("btnCancelPracticeEdit").classList.add("hidden");
+        if ($("prSource")) $("prSource").value = pill.dataset.quickSrc;
+        if ($("prTotal")) $("prTotal").value = pill.dataset.quickTotal || (currentPracticeMode === "listening" ? "10" : "13");
+        if ($("prCorrect")) $("prCorrect").value = "";
+        if ($("prMinutes")) {
+          $("prMinutes").value = "";
+          $("prMinutes").placeholder = `如 ${pill.dataset.quickMin || "8"}`;
+        }
+        if ($("prExcerpt")) $("prExcerpt").value = "";
+        if ($("prNotes")) $("prNotes").value = "";
+        if ($("prSynonyms")) $("prSynonyms").value = "";
+        if ($("prErrDrawer")) $("prErrDrawer").open = false;
+        if (window.IELTSPracticeReader) window.IELTSPracticeReader.reset();
+        updatePrLiveScorePreview();
+        syncPracticeModeUI();
         if ($("prCorrect")) $("prCorrect").focus();
       });
     }
@@ -3532,42 +3555,51 @@
         const row = e.target.closest("[data-apply-sched]");
         if (!row) return;
         if ($("prSource")) $("prSource").value = row.dataset.applySched;
-        if ($("prTotal")) $("prTotal").value = row.dataset.applyTotal || "20";
+        if ($("prTotal")) $("prTotal").value = row.dataset.applyTotal || (currentPracticeMode === "listening" ? "10" : "13");
         $("prScheduleDrawer").classList.add("hidden");
         setScheduleToggleUi(false);
-        showToast(`已填入：${row.dataset.applySched}`);
+        syncPracticeModeUI();
+        showToast(`已切换到：${row.dataset.applySched}`);
       });
     }
 
     $("btnSavePractice").addEventListener("click", () => {
       const source = $("prSource").value.trim();
-      if (!source) return showToast("请填写真题来源（如：剑10 Test 1 Part 1 & Part 2）");
+      if (!source) return showToast("请填写篇目名称（如：剑10 Test 1 Part 1）");
 
       const editId = $("prEditId").value;
+      const savedTrans = window.IELTSPracticeReader ? window.IELTSPracticeReader.getTranslations() : null;
       const payload = {
         id: editId || "pr-" + Date.now(),
         type: currentPracticeMode,
         date: $("prDate").value || todayStr(),
         source,
         correct: $("prCorrect").value,
-        total: $("prTotal").value || (currentPracticeMode === "listening" ? 20 : 13),
+        total: $("prTotal").value || (currentPracticeMode === "listening" ? 10 : 13),
         minutes: $("prMinutes").value,
         synonyms: $("prSynonyms").value.trim(),
         notes: $("prNotes").value.trim(),
         excerpt: $("prExcerpt").value.trim()
       };
+      if (Array.isArray(savedTrans) && savedTrans.length) {
+        payload.translations = savedTrans;
+      }
 
       const normStr = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
       let mergedDuplicate = false;
+      let savedRecordId = payload.id;
 
       if (editId) {
         const idx = state.practiceRecords.findIndex((r) => r.id === editId);
         if (idx >= 0) {
-          // Keep highlights if excerpt text unchanged
           if (state.practiceRecords[idx].excerpt === payload.excerpt) {
-            payload.excerptHtml = state.practiceRecords[idx].excerptHtml;
+            if (state.practiceRecords[idx].excerptHtml) payload.excerptHtml = state.practiceRecords[idx].excerptHtml;
+            if (!payload.translations && state.practiceRecords[idx].translations) {
+              payload.translations = state.practiceRecords[idx].translations;
+            }
           }
           state.practiceRecords[idx] = payload;
+          savedRecordId = payload.id;
         }
       } else {
         const srcKey = normStr(payload.source);
@@ -3589,12 +3621,14 @@
             minutes: payload.minutes !== "" ? payload.minutes : prev.minutes,
             synonyms: payload.synonyms || prev.synonyms || "",
             notes: payload.notes || prev.notes || "",
-            excerpt: nextExcerpt
+            excerpt: nextExcerpt,
+            translations: payload.translations || prev.translations
           };
           if (prev.excerpt === nextExcerpt && prev.excerptHtml) {
             nextRec.excerptHtml = prev.excerptHtml;
           }
           state.practiceRecords[dupIdx] = nextRec;
+          savedRecordId = prev.id;
           mergedDuplicate = true;
         } else {
           state.practiceRecords.unshift(payload);
@@ -3607,14 +3641,60 @@
       updateBadges();
       const stepNo = payload.type === "listening" ? "3" : "4";
       const subjectLabel = payload.type === "listening" ? "听力" : "阅读";
-      if (!markStepDone(stepNo, `已保存${subjectLabel}复盘`)) {
-        showToast(mergedDuplicate ? `已合并更新同篇${subjectLabel}记录` : `${subjectLabel}记录已保存`);
+      if (!markStepDone(stepNo, `已完成一篇${subjectLabel}`)) {
+        showToast(mergedDuplicate ? `已更新同篇${subjectLabel}存档` : `本篇${subjectLabel}已存档`);
       }
+      // Smoothly bring the newly archived card into view & pulse it once
+      requestAnimationFrame(() => {
+        const card = document.querySelector(`[data-rec-card="${CSS.escape(savedRecordId)}"]`);
+        if (card) {
+          card.classList.add("is-just-saved");
+          smartScrollToEl(card, 16);
+          setTimeout(() => card.classList.remove("is-just-saved"), 1400);
+        }
+      });
     });
 
     $("btnCancelPracticeEdit").addEventListener("click", resetPracticeForm);
 
+    function loadRecordIntoWorkbench(rec, autoScanInline = false) {
+      if (!rec) return;
+      currentPracticeMode = rec.type === "reading" ? "reading" : "listening";
+      $("prEditId").value = rec.id;
+      $("practiceFormTitle").textContent = rec.type === "reading" ? `精读中 · ${rec.source}` : `精听中 · ${rec.source}`;
+      $("prType").value = currentPracticeMode;
+      $("prDate").value = rec.date || todayStr();
+      $("prSource").value = rec.source || "";
+      $("prCorrect").value = rec.correct ?? "";
+      $("prTotal").value = rec.total ?? (currentPracticeMode === "listening" ? 10 : 13);
+      $("prMinutes").value = rec.minutes ?? "";
+      $("prSynonyms").value = rec.synonyms || "";
+      $("prNotes").value = rec.notes || "";
+      $("prExcerpt").value = rec.excerpt || "";
+      $("btnCancelPracticeEdit").classList.remove("hidden");
+      if ($("btnSavePractice")) $("btnSavePractice").textContent = "保存修改并更新存档";
+      if ($("prErrDrawer")) $("prErrDrawer").open = Boolean((rec.notes || "").trim() || (rec.synonyms || "").trim());
+      updatePrLiveScorePreview();
+      syncPracticeModeUI();
+      renderPracticeRecords();
+      if (window.IELTSPracticeReader) {
+        if (autoScanInline && rec.excerpt) {
+          window.IELTSPracticeReader.scan(rec.excerpt, rec.translations || null);
+        } else {
+          window.IELTSPracticeReader.reset();
+        }
+      }
+      const formCard = document.querySelector("#tab-practice .practice-form-card");
+      if (formCard) smartScrollToEl(formCard, 12);
+    }
+
     $("practiceRecordsList").addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-pr-open-inline]");
+      if (openBtn) {
+        const rec = state.practiceRecords.find((r) => r.id === openBtn.dataset.prOpenInline);
+        if (rec) loadRecordIntoWorkbench(rec, true);
+        return;
+      }
       const expBtn = e.target.closest("[data-pr-expand]");
       if (expBtn) {
         const card = expBtn.closest(".pr-record-card");
@@ -3632,10 +3712,11 @@
         const nextType = rec.type === "listening" ? "reading" : "listening";
         rec.type = nextType;
         if (rec.correct === "" || rec.correct === null || rec.correct === undefined) {
-          rec.total = nextType === "listening" ? 20 : 13;
+          rec.total = nextType === "listening" ? 10 : 13;
         }
         saveState();
         renderPracticeRecords();
+        syncPracticeModeUI();
         updateBadges();
         const stepNo = nextType === "listening" ? "3" : "4";
         markStepDone(stepNo, `已归入${nextType === "listening" ? "听力" : "阅读"}工作台`);
@@ -3645,31 +3726,16 @@
       const edt = e.target.closest("[data-pr-edit]");
       if (edt) {
         const rec = state.practiceRecords.find((r) => r.id === edt.dataset.prEdit);
-        if (!rec) return;
-        currentPracticeMode = rec.type === "reading" ? "reading" : "listening";
-        $("prEditId").value = rec.id;
-        $("practiceFormTitle").textContent = rec.type === "reading" ? "编辑阅读记录" : "编辑听力记录";
-        $("prType").value = currentPracticeMode;
-        $("prDate").value = rec.date || todayStr();
-        $("prSource").value = rec.source || "";
-        $("prCorrect").value = rec.correct ?? "";
-        $("prTotal").value = rec.total ?? 20;
-        $("prMinutes").value = rec.minutes ?? "";
-        $("prSynonyms").value = rec.synonyms || "";
-        $("prNotes").value = rec.notes || "";
-        $("prExcerpt").value = rec.excerpt || "";
-        $("btnCancelPracticeEdit").classList.remove("hidden");
-        syncPracticeModeUI();
-        renderPracticeRecords();
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (rec) loadRecordIntoWorkbench(rec, false);
         return;
       }
       const del = e.target.closest("[data-pr-del]");
       if (del) {
-        if (!confirm("确定删除这条记录吗？")) return;
+        if (!confirm("确定删除这条存档吗？")) return;
         state.practiceRecords = state.practiceRecords.filter((r) => r.id !== del.dataset.prDel);
         saveState();
         renderPracticeRecords();
+        syncPracticeModeUI();
         updateBadges();
       }
     });
