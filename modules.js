@@ -3426,9 +3426,37 @@
     }
   }
 
-  function openPassageAnalyzer(title = "", text = "") {
+  let azSourceRecordId = null;
+  let azUserPickedType = false;
+
+  function inferAnalyzerPracticeType(title = "", fallbackType = "") {
+    const t = String(title || "");
+    if (/\bpart\s*[1-4]\b|\bsection\s*[1-4]\b|听力|精听|audio\s*script|listening/i.test(t)) return "listening";
+    if (/\bpassage\s*[1-3]\b|阅读|精读|reading/i.test(t)) return "reading";
+    if (fallbackType === "listening" || fallbackType === "reading") return fallbackType;
+    const activePr = $("prType") && $("prType").value;
+    if (activePr === "listening" || activePr === "reading") return activePr;
+    return "reading";
+  }
+
+  function syncAzTypeUi(type) {
+    const t = type === "listening" ? "listening" : "reading";
+    if ($("azTypeSelect")) $("azTypeSelect").value = t;
+    if ($("btnSaveAzToPractice")) {
+      $("btnSaveAzToPractice").textContent = t === "listening" ? "存入精听" : "存入精读";
+    }
+  }
+
+  function openPassageAnalyzer(title = "", text = "", explicitType = "", recordId = null) {
     App.openModal("modalAnalyzer");
+    azSourceRecordId = recordId || null;
+    azUserPickedType = Boolean(explicitType === "listening" || explicitType === "reading");
     if (title) $("azTitleInput").value = title;
+    const resolvedType = inferAnalyzerPracticeType(
+      title || ($("azTitleInput") && $("azTitleInput").value) || "",
+      explicitType
+    );
+    syncAzTypeUi(resolvedType);
     if (text) {
       $("azRawText").value = text;
       runPassageAnalyzer();
@@ -3441,12 +3469,27 @@
       btnOpen.addEventListener("click", () => {
         const src = ($("prSource") && $("prSource").value.trim()) || "";
         const exc = ($("prExcerpt") && $("prExcerpt").value.trim()) || "";
-        openPassageAnalyzer(src, exc);
+        const curType = ($("prType") && $("prType").value) || "";
+        openPassageAnalyzer(src, exc, curType, null);
       });
     }
     const btnTop = $("btnTopAnalyzer");
     if (btnTop) {
-      btnTop.addEventListener("click", () => openPassageAnalyzer("", ""));
+      btnTop.addEventListener("click", () => openPassageAnalyzer("", "", "", null));
+    }
+
+    if ($("azTypeSelect")) {
+      $("azTypeSelect").addEventListener("change", () => {
+        azUserPickedType = true;
+        syncAzTypeUi($("azTypeSelect").value);
+      });
+    }
+    if ($("azTitleInput")) {
+      $("azTitleInput").addEventListener("input", () => {
+        if (azUserPickedType) return;
+        const guessed = inferAnalyzerPracticeType($("azTitleInput").value, "");
+        syncAzTypeUi(guessed);
+      });
     }
 
     $("btnRunAnalyzer").addEventListener("click", runPassageAnalyzer);
@@ -3454,24 +3497,84 @@
     $("btnSaveAzToPractice").addEventListener("click", () => {
       const raw = ($("azRawText").value || "").trim();
       if (!raw) return App.toast("请先粘贴原文");
-      const title = ($("azTitleInput").value || "").trim() || `剑雅真题精读 (${today()})`;
+      const rawTitle = ($("azTitleInput").value || "").trim();
+      const selectedType = ($("azTypeSelect") && $("azTypeSelect").value) || "";
+      const type = azUserPickedType && (selectedType === "listening" || selectedType === "reading")
+        ? selectedType
+        : inferAnalyzerPracticeType(rawTitle, selectedType);
+      syncAzTypeUi(type);
+
+      const isListen = type === "listening";
+      const title = rawTitle || (isListen ? `剑雅听力精听 (${today()})` : `剑雅阅读精读 (${today()})`);
+      const radarNote = `词频雷达扫描：匹配已背高频词 ${azLastResult.coreList.length} 个，生词本词汇 ${azLastResult.vocabList.length} 个，筛出未记录新词 ${azLastResult.newList.length} 个。`;
+
+      const normStr = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const titleKey = normStr(title);
+      const rawKey = normStr(raw).slice(0, 260);
       const s = S();
-      s.practiceRecords.unshift({
-        id: "pr-" + Date.now(),
-        type: "reading",
-        date: today(),
-        source: title,
-        correct: "",
-        total: 13,
-        minutes: "",
-        synonyms: "",
-        notes: `词频雷达扫描：匹配已背高频词 ${azLastResult.coreList.length} 个，生词本词汇 ${azLastResult.vocabList.length} 个，筛出未记录新词 ${azLastResult.newList.length} 个。`,
-        excerpt: raw
-      });
+
+      let existing = azSourceRecordId
+        ? s.practiceRecords.find((r) => r.id === azSourceRecordId)
+        : null;
+      if (!existing && rawKey.length >= 40) {
+        existing = s.practiceRecords.find((r) => normStr(r.excerpt).slice(0, 260) === rawKey);
+      }
+      if (!existing) {
+        existing = s.practiceRecords.find(
+          (r) => normStr(r.source) === titleKey && (r.type === type || r.date === today())
+        );
+      }
+
+      const mergeRadarNote = (prevNotes = "") => {
+        const cleaned = String(prevNotes || "")
+          .split("\n")
+          .filter((line) => !/^词频雷达扫描：/.test(line.trim()))
+          .join("\n")
+          .trim();
+        return cleaned ? `${cleaned}\n${radarNote}` : radarNote;
+      };
+
+      const defaultTotal = isListen ? (/part\s*1\s*[-–—到至&]\s*4|整套/i.test(title) ? 40 : 20) : 13;
+      let updatedExisting = false;
+
+      if (existing) {
+        existing.type = type;
+        existing.source = title;
+        if (existing.excerpt !== raw) {
+          existing.excerpt = raw;
+          delete existing.excerptHtml;
+        }
+        if (existing.correct === "" || existing.correct === null || existing.correct === undefined) {
+          existing.total = defaultTotal;
+        }
+        existing.notes = mergeRadarNote(existing.notes);
+        azSourceRecordId = existing.id;
+        updatedExisting = true;
+      } else {
+        const created = {
+          id: "pr-" + Date.now(),
+          type,
+          date: today(),
+          source: title,
+          correct: "",
+          total: defaultTotal,
+          minutes: "",
+          synonyms: "",
+          notes: radarNote,
+          excerpt: raw
+        };
+        s.practiceRecords.unshift(created);
+        azSourceRecordId = created.id;
+      }
+
       App.save();
       App.refresh();
-      if (!App.markStepDone("4", "真题雷达已入库")) {
-        App.toast("已存入「精听 & 精读记录」");
+      const stepNo = isListen ? "3" : "4";
+      const destLabel = isListen ? "听力工作台" : "阅读工作台";
+      if (!App.markStepDone(stepNo, `真题雷达已入库（${isListen ? "听力" : "阅读"}）`)) {
+        App.toast(updatedExisting ? `已更新「${destLabel}」现有记录（未重复入库）` : `已存入「${destLabel}」`);
+      } else if (updatedExisting) {
+        App.toast(`已更新「${destLabel}」现有记录（未重复入库）`);
       }
     });
 
@@ -3526,14 +3629,14 @@
       inspectAzWord(azSelectedToken);
     });
 
-    // Listen to "🔬 词频雷达" button inside existing practice records list
+    // Listen to "词频雷达" button inside existing practice records list
     const prList = $("practiceRecordsList");
     if (prList) {
       prList.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-pr-analyze]");
         if (!btn) return;
         const rec = S().practiceRecords.find((r) => r.id === btn.dataset.prAnalyze);
-        if (rec) openPassageAnalyzer(rec.source, rec.excerpt);
+        if (rec) openPassageAnalyzer(rec.source, rec.excerpt, rec.type, rec.id);
       });
     }
   }

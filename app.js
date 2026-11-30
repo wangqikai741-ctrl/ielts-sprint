@@ -2107,8 +2107,8 @@
     }
     if ($("prExcerptLabel")) {
       $("prExcerptLabel").textContent = isListen
-        ? "导入精听原文片段（保存后可在右侧划词高亮，并一键「词频雷达」扫生词）"
-        : "导入精读文章 / 长难句段落（保存后可在右侧划词高亮，并一键「词频雷达」扫生词）";
+        ? "导入精听原文片段（保存后可在下方划词高亮，并一键「词频雷达」扫生词）"
+        : "导入精读文章 / 长难句段落（保存后可在下方划词高亮，并一键「词频雷达」扫生词）";
     }
     if ($("prExcerpt")) {
       $("prExcerpt").placeholder = isListen
@@ -2150,8 +2150,9 @@
       if ($("prTotal")) $("prTotal").value = String(todayPlan.total);
     }
 
-    if ($("prStatCountLabel")) $("prStatCountLabel").textContent = isListen ? "累计听力记录" : "累计阅读记录";
-    if ($("prStatBandLabel")) $("prStatBandLabel").textContent = isListen ? "估算听力分数" : "估算阅读分数";
+    if ($("prStatCountLabel")) $("prStatCountLabel").textContent = isListen ? "累计听力" : "累计阅读";
+    if ($("prStatBandLabel")) $("prStatBandLabel").textContent = isListen ? "估算听力" : "估算阅读";
+    if ($("prArchiveTitle")) $("prArchiveTitle").textContent = isListen ? "已保存的听力记录" : "已保存的阅读记录";
   }
 
   function renderPracticeRecords() {
@@ -2179,58 +2180,83 @@
     if ($("prStatBand")) $("prStatBand").textContent = estimatePracticeBand(activeList, currentPracticeMode);
 
     const isListen = currentPracticeMode === "listening";
+    if ($("prArchiveTitle")) {
+      $("prArchiveTitle").textContent = `${isListen ? "已保存的听力记录" : "已保存的阅读记录"} (${activeList.length})`;
+    }
     const list = $("practiceRecordsList");
     if (!activeList.length) {
       const daySeq = getActiveDaySeqNumber();
       const plan = getCambridgePlanForDay(daySeq, currentPracticeMode);
-      list.innerHTML = `<div class="card empty-state">还没有${isListen ? "听力" : "阅读"}记录。先去雅思哥限时盲做 <b>${escapeHtml(plan.src)}</b>，在左侧第一步记下真实首做对题数，第二步导入${isListen ? "精听原文" : "精读文章"}与错题复盘。</div>`;
+      list.innerHTML = `<div class="card empty-state">还没有${isListen ? "听力" : "阅读"}记录。先去雅思哥限时盲做 <b>${escapeHtml(plan.src)}</b>，在上方第一步记下真实首做对题数，第二步导入${isListen ? "精听原文" : "精读文章"}与错题复盘。</div>`;
       return;
     }
 
     list.innerHTML = activeList
       .map((r) => {
-        const typeLabel = r.type === "listening" ? "听力精听" : "阅读精读";
+        const isRecListen = r.type === "listening";
+        const typeLabel = isRecListen ? "听力精听" : "阅读精读";
+        const switchLabel = isRecListen ? "转为阅读" : "转为听力";
         const pct = r.total > 0 && r.correct !== "" ? Math.round((Number(r.correct) / Number(r.total)) * 100) : null;
         const synLines = (r.synonyms || "")
           .split("\n")
           .map((s) => s.trim())
           .filter(Boolean);
+        const hasExcerpt = Boolean(r.excerptHtml || r.excerpt);
+        const hasMeta = Boolean(synLines.length || r.notes);
+        const rawText = r.excerpt || "";
+        const lineCount = rawText ? rawText.split(/\n/).length : 0;
+        const isLongExcerpt = rawText.length > 420 || lineCount > 7;
 
-        return `
-          <div class="record-card">
-            <div class="record-top">
-              <div>
-                <span class="pill-tag">${typeLabel}</span>
-                <span class="muted">${escapeHtml(r.date || "")} ${r.minutes ? `· 限时 ${escapeHtml(r.minutes)} 分钟` : ""}</span>
-                <h3 style="margin-top:4px;font-size:16px;">${escapeHtml(r.source)}</h3>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                ${r.correct !== "" ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
-                ${r.excerpt ? `<button class="btn btn-outline btn-sm" data-pr-analyze="${escapeHtml(r.id)}">${SF.spark} <span>词频雷达</span></button>` : ""}
-                <button class="btn btn-ghost btn-sm" data-pr-edit="${escapeHtml(r.id)}">编辑</button>
-                <button class="btn btn-danger-ghost btn-sm" data-pr-del="${escapeHtml(r.id)}">删</button>
-              </div>
+        const excerptBlock = hasExcerpt ? `
+          <div class="pr-rec-excerpt-col">
+            <div class="pr-rec-col-head">
+              <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}</span>
+              ${isLongExcerpt ? `<button type="button" class="btn btn-ghost btn-sm pr-expand-btn" data-pr-expand="${escapeHtml(r.id)}">展开全文</button>` : ""}
             </div>
+            <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
+          </div>
+        ` : "";
+
+        const metaBlock = hasMeta ? `
+          <div class="pr-rec-meta-col">
             ${synLines.length ? `
-              <div>
-                <span class="field-label">同义替换积累：</span>
+              <div class="pr-rec-meta-section">
+                <span class="field-label">同义替换积累</span>
                 <div class="synonym-chips">
                   ${synLines.map((line) => `<span class="syn-chip">${escapeHtml(line)}</span>`).join("")}
                 </div>
               </div>
             ` : ""}
             ${r.notes ? `
-              <div style="margin-top:8px;">
-                <span class="field-label">${r.type === "listening" ? "错题复盘 / 精听漏听点：" : "错题复盘 / 精读错因："}</span>
+              <div class="pr-rec-meta-section">
+                <span class="field-label">${isRecListen ? "错题复盘 / 精听卡壳点" : "错题复盘 / 精读卡壳点"}</span>
                 <div class="record-notes">${escapeHtml(r.notes)}</div>
               </div>
             ` : ""}
-            ${(r.excerptHtml || r.excerpt) ? `
-              <div style="margin-top:10px;">
-                <span class="field-label">${r.type === "listening" ? "导入的精听原文（选中英文可黄/红高亮或查词记生词）：" : "导入的精读文章（选中英文可黄/红高亮或查词记生词）："}</span>
-                <div class="record-excerpt" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
+          </div>
+        ` : "";
+
+        const bodyClass = hasExcerpt && hasMeta
+          ? "pr-rec-body has-both"
+          : (hasMeta && !hasExcerpt && synLines.length && r.notes ? "pr-rec-body is-meta-only" : "pr-rec-body");
+
+        return `
+          <div class="record-card pr-record-card">
+            <div class="record-top">
+              <div class="pr-rec-head-left">
+                <span class="pill-tag ${isRecListen ? "is-listen" : "is-read"}">${typeLabel}</span>
+                <h3 class="pr-rec-title">${escapeHtml(r.source)}</h3>
+                <span class="muted pr-rec-date">${escapeHtml(r.date || "")}${r.minutes ? ` · 限时 ${escapeHtml(r.minutes)} 分钟` : ""}</span>
+                ${r.correct !== "" ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
               </div>
-            ` : ""}
+              <div class="pr-rec-actions">
+                ${r.excerpt ? `<button class="btn btn-outline btn-sm" data-pr-analyze="${escapeHtml(r.id)}">${SF.spark} <span>词频雷达</span></button>` : ""}
+                <button class="btn btn-ghost btn-sm" data-pr-switch-type="${escapeHtml(r.id)}" title="移动这条记录到${isRecListen ? "阅读工作台" : "听力工作台"}">${switchLabel}</button>
+                <button class="btn btn-ghost btn-sm" data-pr-edit="${escapeHtml(r.id)}">编辑</button>
+                <button class="btn btn-danger-ghost btn-sm" data-pr-del="${escapeHtml(r.id)}">删</button>
+              </div>
+            </div>
+            ${(hasExcerpt || hasMeta) ? `<div class="${bodyClass}">${excerptBlock}${metaBlock}</div>` : ""}
           </div>
         `;
       })
@@ -3531,6 +3557,9 @@
         excerpt: $("prExcerpt").value.trim()
       };
 
+      const normStr = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
+      let mergedDuplicate = false;
+
       if (editId) {
         const idx = state.practiceRecords.findIndex((r) => r.id === editId);
         if (idx >= 0) {
@@ -3541,7 +3570,35 @@
           state.practiceRecords[idx] = payload;
         }
       } else {
-        state.practiceRecords.unshift(payload);
+        const srcKey = normStr(payload.source);
+        const excKey = normStr(payload.excerpt).slice(0, 260);
+        const dupIdx = state.practiceRecords.findIndex((r) => {
+          if (r.type !== payload.type) return false;
+          if (excKey.length >= 40 && normStr(r.excerpt).slice(0, 260) === excKey) return true;
+          return normStr(r.source) === srcKey && r.date === payload.date;
+        });
+        if (dupIdx >= 0) {
+          const prev = state.practiceRecords[dupIdx];
+          const nextExcerpt = payload.excerpt || prev.excerpt || "";
+          const nextRec = {
+            ...prev,
+            ...payload,
+            id: prev.id,
+            correct: payload.correct !== "" ? payload.correct : prev.correct,
+            total: payload.total || prev.total,
+            minutes: payload.minutes !== "" ? payload.minutes : prev.minutes,
+            synonyms: payload.synonyms || prev.synonyms || "",
+            notes: payload.notes || prev.notes || "",
+            excerpt: nextExcerpt
+          };
+          if (prev.excerpt === nextExcerpt && prev.excerptHtml) {
+            nextRec.excerptHtml = prev.excerptHtml;
+          }
+          state.practiceRecords[dupIdx] = nextRec;
+          mergedDuplicate = true;
+        } else {
+          state.practiceRecords.unshift(payload);
+        }
       }
 
       saveState();
@@ -3549,14 +3606,42 @@
       renderPracticeRecords();
       updateBadges();
       const stepNo = payload.type === "listening" ? "3" : "4";
-      if (!markStepDone(stepNo, `已保存${payload.type === "listening" ? "听力" : "阅读"}复盘`)) {
-        showToast(`${payload.type === "listening" ? "听力" : "阅读"}记录已保存`);
+      const subjectLabel = payload.type === "listening" ? "听力" : "阅读";
+      if (!markStepDone(stepNo, `已保存${subjectLabel}复盘`)) {
+        showToast(mergedDuplicate ? `已合并更新同篇${subjectLabel}记录` : `${subjectLabel}记录已保存`);
       }
     });
 
     $("btnCancelPracticeEdit").addEventListener("click", resetPracticeForm);
 
     $("practiceRecordsList").addEventListener("click", (e) => {
+      const expBtn = e.target.closest("[data-pr-expand]");
+      if (expBtn) {
+        const card = expBtn.closest(".pr-record-card");
+        const box = card && card.querySelector(".record-excerpt");
+        if (box) {
+          const expanded = box.classList.toggle("is-expanded");
+          expBtn.textContent = expanded ? "收起原文" : "展开全文";
+        }
+        return;
+      }
+      const swBtn = e.target.closest("[data-pr-switch-type]");
+      if (swBtn) {
+        const rec = state.practiceRecords.find((r) => r.id === swBtn.dataset.prSwitchType);
+        if (!rec) return;
+        const nextType = rec.type === "listening" ? "reading" : "listening";
+        rec.type = nextType;
+        if (rec.correct === "" || rec.correct === null || rec.correct === undefined) {
+          rec.total = nextType === "listening" ? 20 : 13;
+        }
+        saveState();
+        renderPracticeRecords();
+        updateBadges();
+        const stepNo = nextType === "listening" ? "3" : "4";
+        markStepDone(stepNo, `已归入${nextType === "listening" ? "听力" : "阅读"}工作台`);
+        showToast(`已移至「${nextType === "listening" ? "听力工作台" : "阅读工作台"}」`);
+        return;
+      }
       const edt = e.target.closest("[data-pr-edit]");
       if (edt) {
         const rec = state.practiceRecords.find((r) => r.id === edt.dataset.prEdit);
