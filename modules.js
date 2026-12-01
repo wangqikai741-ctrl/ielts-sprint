@@ -885,7 +885,12 @@
       localStorage.removeItem(DRAFT_KEY);
       App.save();
       resetWritingForm();
-      if (!App.markStepDone("5", "已保存作文")) App.toast(id ? "作文已更新" : "作文已保存");
+      const wordCnt = essay.split(/\s+/).filter(Boolean).length;
+      if (wordCnt >= 40 || essay.length >= 120) {
+        if (!App.markStepDone("5", `已保存作文 (${wordCnt} 词)`)) App.toast(id ? "作文已更新" : "作文已保存");
+      } else {
+        App.toast(id ? "作文草稿已更新（满 40 词后自动打勾第 5 步）" : "作文草稿已保存（满 40 词后自动打勾第 5 步）");
+      }
     });
 
     $("btnCopyWriting").addEventListener("click", () => {
@@ -3568,13 +3573,15 @@
       }
 
       App.save();
-      App.refresh();
       const stepNo = isListen ? "3" : "4";
       const destLabel = isListen ? "听力工作台" : "阅读工作台";
-      if (!App.markStepDone(stepNo, `真题雷达已入库（${isListen ? "听力" : "阅读"}）`)) {
-        App.toast(updatedExisting ? `已更新「${destLabel}」现有记录（未重复入库）` : `已存入「${destLabel}」`);
-      } else if (updatedExisting) {
-        App.toast(`已更新「${destLabel}」现有记录（未重复入库）`);
+      const resCheck = App.reconcileStepByProgress ? App.reconcileStepByProgress(stepNo, { notifyOnComplete: true }) : null;
+      App.refresh();
+      if (!(resCheck && resCheck.justCompleted)) {
+        const progHint = resCheck && resCheck.progress && !resCheck.progress.complete
+          ? `（请回${destLabel}填首做成绩并完成全部 ${resCheck.progress.total} 篇后才打勾）`
+          : "";
+        App.toast(updatedExisting ? `已更新「${destLabel}」现有记录${progHint}` : `已存入「${destLabel}」${progHint}`);
       }
     });
 
@@ -4064,20 +4071,20 @@
       how: ["点「拼写挖空」，听力词会变成空格", "凭中文提示拼写，写完点「核对拼写」", "拼错的词看过答案后，再写一遍"],
       rule: "独立拼对 80% 自动完成，并勾选「词汇」" },
     { n: "3", dur: 80, title: "听力真题与错题复盘", go: "打开听力工作台", jump: "practice", mode: "listening", tag: "听力",
-      how: ["在雅思哥 Pro 限时做一遍，记下对题数", "错题先不看原文，盲听两到三遍", "在听力工作台填写成绩与错因，保存"],
-      rule: "保存一条听力记录后自动完成，并勾选「听力」" },
+      how: ["在雅思哥 Pro 限时做完一篇，记下真实首做对题数", "贴入原文原地扫生词、看双语译文并复盘错题", "今日指定听力篇目全部存档后自动完成"],
+      rule: "今日指定听力篇目全部填分存档后自动完成，并勾选「听力」" },
     { n: "4", dur: 85, title: "阅读真题与同义替换", go: "打开阅读工作台", jump: "practice", mode: "reading", tag: "阅读",
-      how: ["计时 20 分钟做完一篇，对答案", "逐题找出题干与原文的同义替换", "在阅读工作台保存成绩，原文可用「真题雷达」扫出生词"],
-      rule: "保存一条阅读记录后自动完成，并勾选「阅读」" },
+      how: ["计时 20 分钟做完一篇，填真实首做对题数", "贴入文章原地扫生词并双语对照精读", "今日指定阅读篇目全部存档后自动完成"],
+      rule: "今日指定阅读篇目全部填分存档后自动完成，并勾选「阅读」" },
     { n: "5", dur: 45, title: "机考写作", go: "开始写作", jump: "writing",
-      how: ["__WRITING_PLAN__", "开启倒计时直接打字，用上今天的 3–5 个同义替换", "写完保存，汇报会附上全文"],
-      rule: "保存一篇作文后自动完成" },
+      how: ["__WRITING_PLAN__", "开启倒计时直接打字，用上今天的 3–5 个同义替换", "写完保存（不少于 40 词），汇报会附上全文"],
+      rule: "保存一篇完整作文后自动完成" },
     { n: "6", dur: 45, title: "口语开口练习", go: "开始口语", jump: "speaking", tag: "口语",
-      how: ["开 45 秒计时，不看稿说两遍", "把回答打进作答框，点「保存草稿」", "朗读昨天升级后的版本"],
-      rule: "任意一题保存草稿后自动完成，并勾选「口语」" },
+      how: ["开 45 秒计时，不看稿说两遍", "把今日必练每一题的回答都打进作答框并保存", "朗读昨天升级后的版本"],
+      rule: "今日指定口语题全部保存草稿后自动完成，并勾选「口语」" },
     { n: "7", dur: 35, title: "闪卡回顾", go: "开始闪卡", act: "flashcards",
-      how: ["第一轮看词选义，第二轮听音选义", "犹豫或选错的词按 W 标为不熟", "不熟的词会编进明天的串文"],
-      rule: "完成一轮闪卡后自动完成" },
+      how: ["第一轮看词选义，第二轮听音盲选", "犹豫或选错的词按 W 标为不熟", "不熟的词会编进明天的串文"],
+      rule: "完成看词选义 + 听音盲选两轮后自动完成" },
     { n: "8", dur: 10, title: "提交今日汇报", go: "生成汇报", act: "report",
       how: ["生成汇报，确认今天的完成情况", "点「复制汇报」，发给 AI 教练", "收到批改后，次日内容会自动上线"],
       rule: "复制汇报后自动完成" }
@@ -4120,6 +4127,8 @@
   function routeProgressNote(n, status) {
     if (n === "1" && !status.steps[0].done) return `${Math.min(status.seen, status.seenTarget)}/${status.seenTarget}`;
     if (n === "2" && status.cloze) return `最佳 ${status.cloze}`;
+    const p = status.progress && status.progress[n];
+    if (p) return p.label;
     return "";
   }
 
@@ -4357,9 +4366,17 @@
         badgeCircle.textContent = done ? "✓" : stepNum;
       }
 
-      row.querySelectorAll(".lf-next-tag, .lf-done-toggle").forEach((n) => n.remove());
+      row.querySelectorAll(".lf-next-tag, .lf-done-toggle, .lf-prog-pill").forEach((n) => n.remove());
       const headLine = row.querySelector(".lf-head-line");
       if (headLine) {
+        const stObj = status.steps.find((x) => x.num === stepNum);
+        const progInfo = stObj && stObj.progress;
+        if (!done && progInfo && progInfo.label) {
+          const pp = document.createElement("span");
+          pp.className = "lf-prog-pill";
+          pp.textContent = progInfo.label;
+          headLine.appendChild(pp);
+        }
         const togBtn = document.createElement("button");
         togBtn.type = "button";
         togBtn.className = "lf-done-toggle" + (done ? " is-done" : "");
@@ -4671,8 +4688,15 @@
       if (!jump) return;
       const targetTab = jump.dataset.guideJump;
       const targetKey = jump.dataset.guideTarget || targetTab;
+      const targetMode = jump.dataset.guideMode || "";
       modal.classList.add("hidden");
       navigateWithSpotlight(targetTab, targetKey);
+      if (targetTab === "practice" && targetMode) {
+        setTimeout(() => {
+          const sw = document.querySelector(`#practiceModeSwitch [data-pr-mode="${targetMode}"]`);
+          if (sw) sw.click();
+        }, 60);
+      }
     });
   }
 
@@ -4841,7 +4865,12 @@
       $("fcProgressFill").style.width = "100%";
       $("fcProgressText").textContent = `${fc.queue.length} / ${fc.queue.length}`;
       $("fcStatPill").textContent = `正确 ${fc.rightCount} · 不熟 ${fc.weakWords.size}`;
-      if (fc.pool.length > 0) App.markStepDone("7", "已完成一轮动态闪卡验收");
+      if (fc.pool.length > 0 && App.recordFlashcardRoundDone) {
+        const fcRes = App.recordFlashcardRoundDone(fc.mode);
+        if (fcRes && !fcRes.justCompleted && fcRes.progress && !fcRes.progress.complete) {
+          App.toast(`已完成本轮闪卡（${fcRes.progress.label}），两轮全部完成自动打勾第 7 步`);
+        }
+      }
 
       const totalAttempts = fc.rightCount + fc.weakWords.size;
       const acc = totalAttempts ? Math.round((fc.rightCount / Math.max(fc.pool.length, 1)) * 100) : 100;

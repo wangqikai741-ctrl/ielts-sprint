@@ -2272,10 +2272,18 @@
 
   function resetPracticeForm() {
     const plan = getCambridgePlanForDay(getActiveDaySeqNumber(), currentPracticeMode);
+    const activeDay = getActiveSequentialDay();
+    const strictProg = activeDay
+      ? evaluateStepProgress(activeDay, currentPracticeMode === "listening" ? "3" : "4")
+      : null;
+    const nextPendingSrc = strictProg && strictProg.nextMissingSrc ? strictProg.nextMissingSrc : (plan ? plan.src : "");
+    const nextTotal = strictProg && strictProg.nextMissingTotal
+      ? String(strictProg.nextMissingTotal)
+      : (plan ? String(plan.total) : (currentPracticeMode === "listening" ? "10" : "13"));
     $("prEditId").value = "";
-    $("prSource").value = plan ? plan.src : "";
+    $("prSource").value = nextPendingSrc;
     $("prCorrect").value = "";
-    $("prTotal").value = plan ? String(plan.total) : (currentPracticeMode === "listening" ? "10" : "13");
+    $("prTotal").value = nextTotal;
     $("prMinutes").value = "";
     $("prSynonyms").value = "";
     $("prNotes").value = "";
@@ -3636,13 +3644,24 @@
       }
 
       saveState();
+      const stepNo = payload.type === "listening" ? "3" : "4";
+      const subjectLabel = payload.type === "listening" ? "听力" : "阅读";
+      const checkRes = reconcileStepByProgress(stepNo, { notifyOnComplete: true });
       resetPracticeForm();
       renderPracticeRecords();
       updateBadges();
-      const stepNo = payload.type === "listening" ? "3" : "4";
-      const subjectLabel = payload.type === "listening" ? "听力" : "阅读";
-      if (!markStepDone(stepNo, `已完成一篇${subjectLabel}`)) {
-        showToast(mergedDuplicate ? `已更新同篇${subjectLabel}存档` : `本篇${subjectLabel}已存档`);
+      if (!checkRes.justCompleted) {
+        if (checkRes.progress && !checkRes.progress.complete) {
+          const miss = checkRes.progress.missing && checkRes.progress.missing.length
+            ? `，还差 ${checkRes.progress.missing.join("、")}`
+            : "";
+          const scoreHint = payload.correct === "" ? "（未填首做对题数暂不计入达标）" : "";
+          showToast(
+            `${mergedDuplicate ? "已更新" : "已存档"}（今日${subjectLabel}进度 ${checkRes.progress.done}/${checkRes.progress.total}${miss}）${scoreHint}`
+          );
+        } else {
+          showToast(mergedDuplicate ? `已更新同篇${subjectLabel}存档` : `本篇${subjectLabel}已存档`);
+        }
       }
       // Smoothly bring the newly archived card into view & pulse it once
       requestAnimationFrame(() => {
@@ -3715,11 +3734,10 @@
           rec.total = nextType === "listening" ? 10 : 13;
         }
         saveState();
+        reconcileAllStrictProgress({ silent: true });
         renderPracticeRecords();
         syncPracticeModeUI();
         updateBadges();
-        const stepNo = nextType === "listening" ? "3" : "4";
-        markStepDone(stepNo, `已归入${nextType === "listening" ? "听力" : "阅读"}工作台`);
         showToast(`已移至「${nextType === "listening" ? "听力工作台" : "阅读工作台"}」`);
         return;
       }
@@ -3734,6 +3752,7 @@
         if (!confirm("确定删除这条存档吗？")) return;
         state.practiceRecords = state.practiceRecords.filter((r) => r.id !== del.dataset.prDel);
         saveState();
+        reconcileAllStrictProgress({ silent: true });
         renderPracticeRecords();
         syncPracticeModeUI();
         updateBadges();
@@ -3805,11 +3824,16 @@
         state.speakingTopics.unshift(payload);
       }
       saveState();
+      const spRes = reconcileStepByProgress("6", { notifyOnComplete: true });
       resetSpeakingForm();
       renderSpeakingList();
       updateBadges();
-      if (!(payload.draft && markStepDone("6", "已保存口语作答草稿"))) {
-        showToast("口语题已保存");
+      if (!spRes.justCompleted) {
+        if (payload.draft && spRes.progress && !spRes.progress.complete) {
+          showToast(`口语草稿已保存（今日进度 ${spRes.progress.done}/${spRes.progress.total} 题，全部完成才打勾）`);
+        } else {
+          showToast("口语题已保存");
+        }
       }
     });
 
@@ -3842,15 +3866,19 @@
         item.draft = val;
         saveState();
         renderSpeakingList();
-        const checkedTask = markStepDone("6", "已保存口语作答草稿");
+        const spRes = reconcileStepByProgress("6", { notifyOnComplete: true });
         if (inAi) {
           const msg = `请按雅思口语 6.0–6.5 标准帮我批改并升级这道题：\n【${item.part} · ${item.topic}】\n题目：${item.question}\n我的回答：${item.draft}`;
           navigator.clipboard.writeText(msg).then(
-            () => showToast("草稿已保存并复制，可直接粘贴给 AI 批改"),
-            () => { if (!checkedTask) showToast("草稿已保存"); }
+            () => showToast(spRes.progress && !spRes.progress.complete
+              ? `草稿已保存并复制（口语进度 ${spRes.progress.done}/${spRes.progress.total} 题）`
+              : "草稿已保存并复制，可直接粘贴给 AI 批改"),
+            () => { if (!spRes.justCompleted) showToast("草稿已保存"); }
           );
-        } else if (!checkedTask) {
-          showToast("口语草稿已保存");
+        } else if (!spRes.justCompleted) {
+          showToast(spRes.progress && !spRes.progress.complete
+            ? `口语草稿已保存（进度 ${spRes.progress.done}/${spRes.progress.total} 题，全部完成才打勾）`
+            : "口语草稿已保存");
         }
         return;
       }
@@ -3901,6 +3929,7 @@
         if (!confirm("确定删除这道口语题吗？")) return;
         state.speakingTopics = state.speakingTopics.filter((s) => s.id !== del.dataset.spDel);
         saveState();
+        reconcileStepByProgress("6", { silent: true });
         renderSpeakingList();
         updateBadges();
       }
@@ -4082,6 +4111,7 @@
     if (!state.days.some((d) => d.id === currentDayId)) {
       currentDayId = state.days[0]?.id || null;
     }
+    reconcileAllStrictProgress({ silent: true });
     initRenderAll();
     return true;
   }
@@ -4164,9 +4194,215 @@
     return !!(task && task.done);
   }
 
+  // ==================== STRICT MULTI-ITEM PROGRESS EVALUATOR ====================
+  function parseRequiredPracticeParts(taskText, type) {
+    const text = String(taskText || "");
+    const bookMatch = text.match(/剑\s*(\d+)/);
+    const testMatch = text.match(/Test\s*(\d+)/i);
+    const book = bookMatch ? Number(bookMatch[1]) : null;
+    const test = testMatch ? Number(testMatch[1]) : null;
+    const prefix = book && test ? `剑${book} Test ${test}` : "";
+
+    const nums = new Set();
+    const isListen = type === "listening";
+    const unit = isListen ? "Part" : "Passage";
+    const rangeRe = isListen
+      ? /Part\s*([1-4])\s*[-–—~至到]\s*(?:Part\s*)?([1-4])/gi
+      : /Passage\s*([1-3])\s*[-–—~至到]\s*(?:Passage\s*)?([1-3])/gi;
+    let m;
+    while ((m = rangeRe.exec(text)) !== null) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) nums.add(i);
+    }
+    const singleRe = isListen ? /Part\s*([1-4])/gi : /Passage\s*([1-3])/gi;
+    while ((m = singleRe.exec(text)) !== null) {
+      nums.add(Number(m[1]));
+    }
+    if (!nums.size) {
+      if (/全套/.test(text)) {
+        const max = isListen ? 4 : 3;
+        for (let i = 1; i <= max; i++) nums.add(i);
+      } else {
+        nums.add(1);
+      }
+    }
+    const sorted = Array.from(nums).sort((a, b) => a - b);
+    return {
+      book,
+      test,
+      prefix,
+      unit,
+      items: sorted.map((n) => ({
+        num: n,
+        short: `${unit} ${n}`,
+        full: prefix ? `${prefix} ${unit} ${n}` : `${unit} ${n}`,
+        defaultTotal: isListen ? 10 : (n === 3 ? 14 : 13)
+      }))
+    };
+  }
+
+  function recordMatchesPracticeItem(rec, req, item, type) {
+    if (!rec || rec.type !== type) return false;
+    // Strict rule: must have a real numeric raw score filled (not an empty-score radar dump)
+    const hasScore = rec.correct !== "" && rec.correct !== null && rec.correct !== undefined && !isNaN(Number(rec.correct));
+    if (!hasScore) return false;
+
+    const src = String(rec.source || "");
+    if (req.book) {
+      const rb = src.match(/剑\s*(\d+)/);
+      if (rb && Number(rb[1]) !== req.book) return false;
+    }
+    if (req.test) {
+      const rt = src.match(/Test\s*(\d+)/i);
+      if (rt && Number(rt[1]) !== req.test) return false;
+    }
+
+    const parsed = parseRequiredPracticeParts(src, type);
+    const coveredNums = parsed.items.map((x) => x.num);
+    if (!coveredNums.includes(item.num)) return false;
+
+    // Anti-shortcut: if a single record claims multiple Parts/Passages (e.g. "Part 1 & Part 2"),
+    // its total must actually reflect multi-part questions (>= 18 for 2 listening parts, >= 24 for 2 reading passages)
+    if (coveredNums.length > 1) {
+      const minExpected = type === "listening" ? coveredNums.length * 9 : coveredNums.length * 12;
+      if (Number(rec.total || 0) < minExpected) {
+        return coveredNums[0] === item.num;
+      }
+    }
+    return true;
+  }
+
+  function evaluateStepProgress(day, stepNum) {
+    day = day || getActiveSequentialDay();
+    if (!day) return null;
+    const n = String(stepNum);
+
+    if (n === "3" || n === "4") {
+      const type = n === "3" ? "listening" : "reading";
+      const tag = n === "3" ? "听力" : "阅读";
+      const task = findTaskByTag(day, tag);
+      const daySeq = Math.max(1, parseInt(String(day.id || "").replace(/\D+/g, ""), 10) || 1);
+      const fallbackPlan = getCambridgePlanForDay(daySeq, type);
+      const req = parseRequiredPracticeParts((task && task.text) || fallbackPlan.src, type);
+      const recs = Array.isArray(state.practiceRecords) ? state.practiceRecords : [];
+      const doneItems = [];
+      const missingItems = [];
+      req.items.forEach((it) => {
+        const hit = recs.some((r) => recordMatchesPracticeItem(r, req, it, type));
+        if (hit) doneItems.push(it);
+        else missingItems.push(it);
+      });
+      const total = req.items.length;
+      const done = doneItems.length;
+      const firstMissing = missingItems[0] || null;
+      return {
+        done,
+        total,
+        unit: "篇",
+        complete: total > 0 && done >= total,
+        missing: missingItems.map((x) => x.short),
+        nextMissingSrc: firstMissing ? firstMissing.full : "",
+        nextMissingTotal: firstMissing ? firstMissing.defaultTotal : null,
+        label: done >= total
+          ? `${done}/${total} 篇`
+          : `${done}/${total} 篇 · 差 ${missingItems.map((x) => x.short).join("、")}`
+      };
+    }
+
+    if (n === "6") {
+      const task = findTaskByTag(day, "口语");
+      const text = task ? String(task.text || "") : "";
+      const cntMatch = text.match(/(\d+)\s*题/);
+      const topics = Array.isArray(state.speakingTopics) ? state.speakingTopics : [];
+      const todayMust = topics.filter((s) => s.tag === "今日必练");
+      const targetList = todayMust.length ? todayMust : topics;
+      const required = cntMatch ? Number(cntMatch[1]) : Math.max(1, targetList.length);
+      const done = targetList.filter((s) => String(s.draft || "").trim().length >= 8).length;
+      const capped = Math.min(done, required);
+      return {
+        done: capped,
+        total: required,
+        unit: "题",
+        complete: required > 0 && done >= required,
+        missing: done < required ? [`还差 ${required - done} 题`] : [],
+        label: `${capped}/${required} 题`
+      };
+    }
+
+    if (n === "7") {
+      const rounds = (state.fcRounds && state.fcRounds[day.id]) || {};
+      const done = (rounds.visual ? 1 : 0) + (rounds.audio ? 1 : 0);
+      const missing = [];
+      if (!rounds.visual) missing.push("看词选义");
+      if (!rounds.audio) missing.push("听音盲选");
+      return {
+        done,
+        total: 2,
+        unit: "轮",
+        complete: done >= 2,
+        missing,
+        label: done >= 2 ? "2/2 轮" : `${done}/2 轮 · 差${missing.join("、")}`
+      };
+    }
+
+    return null;
+  }
+
+  function reconcileStepByProgress(stepNum, { day = null, notifyOnComplete = false, silent = false } = {}) {
+    const n = String(stepNum);
+    const active = day || getActiveSequentialDay();
+    if (!active) return { progress: null, justCompleted: false, revoked: false };
+    const prog = evaluateStepProgress(active, n);
+    if (!prog) return { progress: null, justCompleted: false, revoked: false };
+
+    const log = getStepLog(active.id);
+    const entry = log[n];
+    const isManual = Boolean(entry && entry.via === "manual");
+    const wasDone = isStepDone(active, n);
+
+    if (prog.complete) {
+      if (!wasDone) {
+        setStepDone(n, true, `全部达标 (${prog.done}/${prog.total}${prog.unit})`, { day: active, silent: !notifyOnComplete });
+        return { progress: prog, justCompleted: true, revoked: false };
+      }
+      return { progress: prog, justCompleted: false, revoked: false };
+    }
+
+    // Strict control: if previously auto-checked (not manually forced by user), revoke premature completion
+    if (wasDone && !isManual) {
+      setStepDone(n, false, "", { day: active, silent: true });
+      return { progress: prog, justCompleted: false, revoked: true };
+    }
+    return { progress: prog, justCompleted: false, revoked: false };
+  }
+
+  function reconcileAllStrictProgress({ day = null, silent = true } = {}) {
+    const active = day || getActiveSequentialDay();
+    if (!active) return;
+    ["3", "4", "6"].forEach((n) => reconcileStepByProgress(n, { day: active, notifyOnComplete: false, silent }));
+  }
+
+  function recordFlashcardRoundDone(mode) {
+    const active = getActiveSequentialDay();
+    if (!active) return { progress: null, justCompleted: false };
+    if (!state.fcRounds || typeof state.fcRounds !== "object") state.fcRounds = {};
+    if (!state.fcRounds[active.id]) state.fcRounds[active.id] = {};
+    const key = mode === "audio" ? "audio" : "visual";
+    state.fcRounds[active.id][key] = true;
+    saveState();
+    return reconcileStepByProgress("7", { day: active, notifyOnComplete: true });
+  }
+
   function getStepStatus(day) {
     day = day || getActiveSequentialDay();
     const log = day ? getStepLog(day.id) : {};
+    const progress = {
+      "3": evaluateStepProgress(day, "3"),
+      "4": evaluateStepProgress(day, "4"),
+      "6": evaluateStepProgress(day, "6"),
+      "7": evaluateStepProgress(day, "7")
+    };
     const steps = STEP_ORDER.map((n) => {
       const entry = log[n];
       const tag = STEP_TASK_TAG[n];
@@ -4176,14 +4412,15 @@
         done: isStepDone(day, n),
         at: entry && entry.at ? entry.at : "",
         via: entry ? entry.via : (task && task.done ? "task" : ""),
-        task
+        task,
+        progress: progress[n] || null
       };
     });
     const next = steps.find((x) => !x.done) || null;
     const seen = day && state.readSeen && Array.isArray(state.readSeen[day.id]) ? state.readSeen[day.id].length : 0;
     const seenTarget = day && Array.isArray(day.words) ? Math.min(READ_SEEN_TARGET, day.words.length || READ_SEEN_TARGET) : READ_SEEN_TARGET;
     const cloze = day && state.clozeBest ? state.clozeBest[day.id] || "" : "";
-    return { day, steps, next, doneCount: steps.filter((x) => x.done).length, seen, seenTarget, cloze };
+    return { day, steps, next, doneCount: steps.filter((x) => x.done).length, seen, seenTarget, cloze, progress };
   }
 
   function setStepDone(n, done, reason = "", opts = {}) {
@@ -4303,6 +4540,9 @@
     getStepStatus,
     setStepDone,
     markStepDone,
+    reconcileStepByProgress,
+    reconcileAllStrictProgress,
+    recordFlashcardRoundDone,
     stepShort: STEP_SHORT,
     getActiveDayId: () => (getActiveSequentialDay() || {}).id,
     refresh: initRenderAll,
@@ -4327,6 +4567,7 @@
   const firstPending = orderedBootDays.find((d) => !d.tasks || !d.tasks.length || d.tasks.some((t) => !t.done));
   if (firstPending) currentDayId = firstPending.id;
   else if (orderedBootDays.length) currentDayId = orderedBootDays[orderedBootDays.length - 1].id;
+  reconcileAllStrictProgress({ silent: true });
   initRenderAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitSelectWidth($("daySelect")));
 })();
