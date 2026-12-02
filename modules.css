@@ -7802,3 +7802,18 @@ body.dark .route-card .btn.rf-go { color: #0b0d12 !important; }
   .route-card .route-track::before { display: none; }
   .rd-foot { flex-direction: column; align-items: flex-start; }
 }
+
+/* ---------- Practice: form card fills the row; plan banner stacks cleanly on phones ---------- */
+.practice-layout { align-items: stretch !important; }
+@media (max-width: 720px) {
+  .pr-plan-main { flex: 1 1 100%; }
+  .pr-plan-btns { flex-wrap: wrap; width: 100%; }
+  .pr-plan-title { font-size: 15px; }
+}
+.pr-part-pill.is-extra:not(.active):not(.is-done) { opacity: 0.55; }
+.pr-part-pill.is-extra:not(.active):hover { opacity: 1; }
+@media (max-width: 640px) {
+  .pr-stage-head { flex-wrap: wrap; row-gap: 4px; }
+  .pr-stage-title { white-space: nowrap; }
+  .pr-stage-inline-hint { flex-basis: 100%; margin-left: 0; padding-left: 0; }
+}

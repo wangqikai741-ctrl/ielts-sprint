@@ -4435,12 +4435,12 @@
     function getTaskJumpMeta(t) {
       const tag = String(t.tag || "");
       const txt = String(t.text || "");
-      if (tag === "词汇" || txt.includes("串文") || txt.includes("拼写")) return { attr: `data-cl-jump="daily"`, label: "去串文 →" };
-      if (tag === "听力" || txt.includes("听力") || txt.includes("精听")) return { attr: `data-cl-jump="practice"`, label: "精听记录 →" };
-      if (tag === "阅读" || txt.includes("阅读") || txt.includes("精读")) return { attr: `data-cl-action="analyzer"`, label: "真题雷达 →" };
-      if (tag === "口语" || txt.includes("口语")) return { attr: `data-cl-jump="speaking"`, label: "口语库 →" };
-      if (tag === "写作" || txt.includes("写作") || txt.includes("作文")) return { attr: `data-cl-jump="writing"`, label: "写作批改 →" };
-      return { attr: `data-cl-jump="daily"`, label: "去完成 →" };
+      if (tag === "词汇" || txt.includes("串文") || txt.includes("拼写")) return { attr: `data-cl-jump="daily"`, label: "去串文" };
+      if (tag === "听力" || txt.includes("听力") || txt.includes("精听")) return { attr: `data-cl-jump="practice" data-cl-mode="listening"`, label: "听力工作台" };
+      if (tag === "阅读" || txt.includes("阅读") || txt.includes("精读")) return { attr: `data-cl-jump="practice" data-cl-mode="reading"`, label: "阅读工作台" };
+      if (tag === "口语" || txt.includes("口语")) return { attr: `data-cl-jump="speaking"`, label: "口语库" };
+      if (tag === "写作" || txt.includes("写作") || txt.includes("作文")) return { attr: `data-cl-jump="writing"`, label: "写作" };
+      return { attr: `data-cl-jump="daily"`, label: "去完成" };
     }
 
     listEl.innerHTML = tasks.map((t) => {
@@ -4598,6 +4598,10 @@
           modalCl.classList.add("hidden");
           const tab = jmp.dataset.clJump;
           navigateWithSpotlight(tab, tab === "daily" ? "passage" : tab);
+          if (jmp.dataset.clMode) {
+            const modeBtn = document.querySelector(`#practiceModeSwitch [data-pr-mode="${jmp.dataset.clMode}"]`);
+            if (modeBtn && !modeBtn.classList.contains("active")) modeBtn.click();
+          }
           return;
         }
         const act = e.target.closest("[data-cl-action]");

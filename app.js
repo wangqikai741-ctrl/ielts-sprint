@@ -2099,13 +2099,26 @@
     const daySeq = getActiveDaySeqNumber();
     const todayPlan = getCambridgePlanForDay(daySeq, currentPracticeMode);
     const nextPlan = daySeq < 58 ? getCambridgePlanForDay(daySeq + 1, currentPracticeMode) : null;
-    if ($("prPlanDayTag")) $("prPlanDayTag").textContent = `DAY ${daySeq} · 今日${isListen ? "听力" : "阅读"}`;
-    if ($("prPlanTodayTitle")) $("prPlanTodayTitle").textContent = todayPlan.src;
-    if ($("prPlanTodayMeta")) $("prPlanTodayMeta").textContent = `${todayPlan.total} 题 · 建议 ${todayPlan.min} 分钟 · ${todayPlan.note}`;
+    // Banner mirrors exactly what today's completion check requires (task text), not just the catalog default
+    const planDay = getActiveSequentialDay();
+    const planTask = planDay ? findTaskByTag(planDay, isListen ? "听力" : "阅读") : null;
+    const planReq = parseRequiredPracticeParts((planTask && planTask.text) || todayPlan.src, currentPracticeMode);
+    const planProg = planDay ? evaluateStepProgress(planDay, isListen ? "3" : "4") : null;
+    const reqTitle = planReq.prefix && planReq.items.length
+      ? `${planReq.prefix} ${planReq.items.map((x) => x.short).join(" + ")}`
+      : todayPlan.src;
+    if ($("prPlanDayTag")) $("prPlanDayTag").textContent = `Day ${daySeq} · 今日${isListen ? "听力" : "阅读"}`;
+    if ($("prPlanTodayTitle")) $("prPlanTodayTitle").textContent = reqTitle;
+    if ($("prPlanTodayMeta")) {
+      const perItem = isListen ? `每篇 10 题 · 约 ${todayPlan.min} 分钟` : "每篇 20 分钟";
+      $("prPlanTodayMeta").textContent = planProg ? `已完成 ${planProg.done}/${planProg.total} · ${perItem}` : perItem;
+    }
     if ($("prPlanNextLine")) {
-      $("prPlanNextLine").textContent = nextPlan
-        ? `下一篇（Day ${daySeq + 1}）：${nextPlan.src}（${nextPlan.total} 题 · ${nextPlan.min} 分钟）`
-        : "考前最后一天，保持节奏";
+      $("prPlanNextLine").textContent = planProg && planProg.complete
+        ? `今日${isListen ? "听力" : "阅读"}已全部完成`
+        : planProg && planProg.nextMissingSrc
+        ? `接下来做：${planProg.nextMissingSrc}`
+        : nextPlan ? `明天：${nextPlan.src}` : "考前最后一天，保持节奏";
     }
 
     // Auto-prefill empty source & total when not editing
@@ -2132,8 +2145,9 @@
         const mins = isListen ? (i <= 2 ? 8 : 9) : 20;
         const isActive = curSrcVal.toLowerCase() === fullSrc.toLowerCase();
         const isDone = doneSet.has(fullSrc.toLowerCase());
+        const isReq = planReq.items.some((x) => x.num === i) && (!planReq.book || planReq.book === todayPlan.book) && (!planReq.test || planReq.test === todayPlan.test);
         pills.push(
-          `<button type="button" class="pr-part-pill ${isActive ? "active" : ""} ${isDone ? "is-done" : ""}" data-quick-src="${escapeHtml(fullSrc)}" data-quick-total="${totalQ}" data-quick-min="${mins}" title="切换到 ${escapeHtml(fullSrc)}">${label}${isDone ? `<span class="pr-part-chk">✓</span>` : ""}</button>`
+          `<button type="button" class="pr-part-pill ${isActive ? "active" : ""} ${isDone ? "is-done" : ""} ${isReq ? "" : "is-extra"}" data-quick-src="${escapeHtml(fullSrc)}" data-quick-total="${totalQ}" data-quick-min="${mins}" title="切换到 ${escapeHtml(fullSrc)}">${label}${isDone ? `<span class="pr-part-chk">✓</span>` : ""}</button>`
         );
       }
       quickBox.innerHTML = pills.join("");
