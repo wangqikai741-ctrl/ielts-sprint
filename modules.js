@@ -3751,18 +3751,31 @@
       }
     }
     const words = bestClause.split(/\s+/).filter(Boolean);
-    if (words.length <= 4) return bestClause;
     let idx = words.findIndex((w) => w.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/gi, "").startsWith(target.slice(0, Math.max(3, target.length - 1))));
     if (idx < 0) idx = words.findIndex((w) => w.toLowerCase().includes(target));
     if (idx < 0) return "";
     const start = Math.max(0, idx - 1);
     const end = Math.min(words.length, idx + 3);
     const slice = words.slice(start, end);
-    // Trim leading/trailing weak filler words if slice > 3
-    const weakEdge = new Set(["and", "or", "but", "which", "that", "who", "where", "when", "while", "if", "so", "as", "is", "are", "was", "were"]);
-    while (slice.length > 2 && weakEdge.has(slice[0].toLowerCase())) slice.shift();
-    while (slice.length > 2 && weakEdge.has(slice[slice.length - 1].toLowerCase())) slice.pop();
-    return slice.join(" ").trim();
+    // Aggressively strip dangling leading/trailing articles, prepositions, pronouns & auxiliaries
+    // so we never produce broken fragments like "hairdryers in the -> 吹风机在"
+    const edgeStop = new Set([
+      "a", "an", "the", "in", "on", "at", "to", "for", "of", "by", "with", "from",
+      "into", "onto", "about", "as", "and", "or", "but", "nor", "so", "yet", "if",
+      "that", "which", "who", "whom", "whose", "where", "when", "while", "than",
+      "is", "are", "was", "were", "be", "been", "being", "have", "has", "had",
+      "do", "does", "did", "will", "would", "can", "could", "should", "may", "might", "must",
+      "it", "its", "this", "these", "those", "there", "here",
+      "my", "your", "our", "their", "his", "her", "we", "you", "they", "he", "she",
+      "some", "any", "each", "all", "both", "very", "just", "also", "then", "not"
+    ]);
+    const normEdge = (w) => w.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/gi, "");
+    while (slice.length > 1 && edgeStop.has(normEdge(slice[0]))) slice.shift();
+    while (slice.length > 1 && edgeStop.has(normEdge(slice[slice.length - 1]))) slice.pop();
+    if (slice.length < 2) return "";
+    const joined = slice.join(" ").trim();
+    if (joined.toLowerCase() === target) return "";
+    return joined;
   }
 
   function highlightWordInSentenceHtml(sentenceEn, surfaceWord, baseWord) {
@@ -3992,6 +4005,43 @@
     }));
   }
 
+  function buildPaneSubheadHtml(label, paneKey, foldable = false) {
+    if (!foldable) {
+      return `<div class="pr-pane-subhead"><span>${esc(label)}</span></div>`;
+    }
+    return `<div class="pr-pane-subhead is-foldable" data-pane-subhead="${esc(paneKey)}"><span>${esc(label)}</span><button type="button" class="pr-pane-fold-btn" data-fold-pane="${esc(paneKey)}" title="折叠或展开${esc(label)}">收起</button></div>`;
+  }
+
+  function setSideCollapsed(prefix, collapsed) {
+    const split = $(prefix + "ReaderSplit");
+    const btn = $(prefix === "az" ? "btnAzToggleSide" : "btnPrToggleSide");
+    const lbl = $(prefix === "az" ? "btnAzToggleSideLbl" : "btnPrToggleSideLbl");
+    const isCollapsed = Boolean(collapsed);
+    if (split) split.classList.toggle("is-side-collapsed", isCollapsed);
+    if (btn) {
+      btn.classList.toggle("is-active", isCollapsed);
+      btn.setAttribute("aria-pressed", isCollapsed ? "true" : "false");
+    }
+    if (lbl) lbl.textContent = isCollapsed ? "展开侧栏" : "收起侧栏";
+    return isCollapsed;
+  }
+
+  function togglePaneFold(prefix, paneKey) {
+    const pView = $(prefix + "ArticleView");
+    const qView = $(prefix + "QuestionsView");
+    const target = paneKey === "questions" ? qView : pView;
+    const other = paneKey === "questions" ? pView : qView;
+    if (!target || !other || other.classList.contains("hidden")) return;
+    const willFold = !target.classList.contains("is-pane-folded");
+    target.classList.toggle("is-pane-folded", willFold);
+    if (willFold) other.classList.remove("is-pane-folded");
+    [pView, qView].forEach((pane) => {
+      if (!pane) return;
+      const btn = pane.querySelector(".pr-pane-fold-btn");
+      if (btn) btn.textContent = pane.classList.contains("is-pane-folded") ? "展开" : "收起";
+    });
+  }
+
   function setDualViewMode(prefix, mode, hasPassage, hasQuestions) {
     let resolved = mode;
     if (!hasQuestions) resolved = "passage";
@@ -4011,8 +4061,18 @@
       });
     }
     if (wrap) wrap.dataset.view = resolved;
-    if (pView) pView.classList.toggle("hidden", resolved === "questions");
-    if (qView) qView.classList.toggle("hidden", resolved === "passage" || !hasQuestions);
+    if (pView) {
+      pView.classList.toggle("hidden", resolved === "questions");
+      pView.classList.remove("is-pane-folded");
+      const b = pView.querySelector(".pr-pane-fold-btn");
+      if (b) b.textContent = "收起";
+    }
+    if (qView) {
+      qView.classList.toggle("hidden", resolved === "passage" || !hasQuestions);
+      qView.classList.remove("is-pane-folded");
+      const b = qView.querySelector(".pr-pane-fold-btn");
+      if (b) b.textContent = "收起";
+    }
     return resolved;
   }
 
@@ -4108,8 +4168,8 @@
 
     const hasP = azParagraphs.length > 0;
     const hasQ = azQuestionParas.length > 0;
-    const pHeader = hasP && hasQ ? `<div class="pr-pane-subhead">原文</div>` : "";
-    const qHeader = hasQ ? `<div class="pr-pane-subhead">题目 / 问题</div>` : "";
+    const pHeader = hasP && hasQ ? buildPaneSubheadHtml("原文", "passage", true) : "";
+    const qHeader = hasQ ? buildPaneSubheadHtml("题目 / 问题", "questions", hasP && hasQ) : "";
 
     $("azArticleView").innerHTML = hasP
       ? renderTokenizedBlocksHtml(azParagraphs, azSentencePairs, azTranslations, Boolean(azTranslations), tokOpts, pHeader)
@@ -4291,6 +4351,9 @@
     if (!clean) return;
     azSelectedToken = clean;
     azLiveLookup = null;
+    if ($("azReaderSplit") && $("azReaderSplit").classList.contains("is-side-collapsed")) {
+      setSideCollapsed("az", false);
+    }
     switchSidePane("az", "detail");
     const azScroll = $("azInspector") && $("azInspector").querySelector(".az-insp-scroll");
     if (azScroll) azScroll.scrollTop = 0;
@@ -4561,6 +4624,17 @@
       });
     }
 
+    if ($("btnAzToggleSide")) {
+      $("btnAzToggleSide").addEventListener("click", () => {
+        const split = $("azReaderSplit");
+        const next = !(split && split.classList.contains("is-side-collapsed"));
+        setSideCollapsed("az", next);
+      });
+    }
+    if ($("btnAzCollapseSideIcon")) {
+      $("btnAzCollapseSideIcon").addEventListener("click", () => setSideCollapsed("az", true));
+    }
+
     if ($("azInspCtx")) {
       $("azInspCtx").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-fill-ctx]");
@@ -4686,6 +4760,16 @@
 
     const azArticleWrap = $("azArticleWrap") || $("azArticleView");
     azArticleWrap.addEventListener("click", (e) => {
+      const foldBtn = e.target.closest("[data-fold-pane]");
+      if (foldBtn) {
+        togglePaneFold("az", foldBtn.dataset.foldPane);
+        return;
+      }
+      const foldedHead = e.target.closest(".is-pane-folded .pr-pane-subhead[data-pane-subhead]");
+      if (foldedHead) {
+        togglePaneFold("az", foldedHead.dataset.paneSubhead);
+        return;
+      }
       const tok = e.target.closest("[data-az-word]");
       if (!tok) return;
       azArticleWrap.querySelectorAll(".az-tok.active").forEach((el) => el.classList.remove("active"));
@@ -4851,8 +4935,8 @@
 
       const hasP = prParagraphs.length > 0;
       const hasQ = prQuestionParas.length > 0;
-      const pHead = hasP && hasQ ? `<div class="pr-pane-subhead">原文</div>` : "";
-      const qHead = hasQ ? `<div class="pr-pane-subhead">题目 / 问题</div>` : "";
+      const pHead = hasP && hasQ ? buildPaneSubheadHtml("原文", "passage", true) : "";
+      const qHead = hasQ ? buildPaneSubheadHtml("题目 / 问题", "questions", hasP && hasQ) : "";
 
       articleView.innerHTML = hasP
         ? renderTokenizedBlocksHtml(prParagraphs, prSentencePairs, prTranslations, prShowTrans, tokOpts, pHead)
@@ -4921,8 +5005,32 @@
       }
     }
 
+    function setPracticeFocus(active) {
+      const isFocus = Boolean(active);
+      if (readerStage) readerStage.classList.toggle("is-focus", isFocus);
+      document.body.classList.toggle("pr-focus-open", isFocus);
+      const btn = $("btnPrToggleFocus");
+      const lbl = $("btnPrToggleFocusLbl");
+      const titleEl = $("prFocusTitle");
+      if (btn) {
+        btn.classList.toggle("is-active", isFocus);
+        btn.setAttribute("aria-pressed", isFocus ? "true" : "false");
+        const exp = btn.querySelector(".pr-ic-expand");
+        const cmp = btn.querySelector(".pr-ic-compress");
+        if (exp) exp.classList.toggle("hidden", isFocus);
+        if (cmp) cmp.classList.toggle("hidden", !isFocus);
+      }
+      if (lbl) lbl.textContent = isFocus ? "退出全屏" : "全屏";
+      if (titleEl) {
+        const src = ($("prSource") && $("prSource").value || "").trim();
+        titleEl.textContent = src || "精听精读工作台";
+        titleEl.classList.toggle("hidden", !isFocus);
+      }
+      return isFocus;
+    }
+
     function ensureReaderInView(force = false) {
-      if (!readerStage || readerStage.classList.contains("hidden") || window.innerWidth <= 960) return;
+      if (!readerStage || readerStage.classList.contains("hidden") || readerStage.classList.contains("is-focus") || window.innerWidth <= 960) return;
       const topbar = document.querySelector(".topbar");
       const navTabs = document.querySelector(".nav-tabs");
       let stickyBottom = topbar ? topbar.getBoundingClientRect().height : 0;
@@ -4945,6 +5053,9 @@
       if (!clean) return;
       prSelectedToken = clean;
       prLiveLookup = null;
+      if ($("prReaderSplit") && $("prReaderSplit").classList.contains("is-side-collapsed")) {
+        setSideCollapsed("pr", false);
+      }
       switchSidePane("pr", "detail");
       const scrollArea = $("prDetailPane") && $("prDetailPane").querySelector(".az-insp-scroll");
       if (scrollArea) scrollArea.scrollTop = 0;
@@ -5051,7 +5162,7 @@
       const btn = $("btnPrTranslate");
       const lbl = $("btnPrTranslateLbl");
       if (btn) btn.classList.toggle("is-active", prShowTrans);
-      if (lbl) lbl.textContent = prShowTrans ? "隐藏译文" : "中文译文";
+      if (lbl) lbl.textContent = prShowTrans ? "隐藏译文" : "译文";
     }
 
     function scanRawText(rawText, savedTranslations = null, preParsed = null, rawQuestions = null, savedQTrans = null, preParsedQ = null) {
@@ -5160,6 +5271,7 @@
     }
 
     function resetInlineReader() {
+      setPracticeFocus(false);
       prParagraphs = [];
       prTranslations = null;
       prSentencePairs = [];
@@ -5295,6 +5407,39 @@
       });
     }
 
+    if ($("btnPrToggleSide")) {
+      $("btnPrToggleSide").addEventListener("click", () => {
+        const split = $("prReaderSplit");
+        const next = !(split && split.classList.contains("is-side-collapsed"));
+        setSideCollapsed("pr", next);
+      });
+    }
+    if ($("btnPrCollapseSideIcon")) {
+      $("btnPrCollapseSideIcon").addEventListener("click", () => setSideCollapsed("pr", true));
+    }
+
+    if ($("btnPrToggleFocus")) {
+      $("btnPrToggleFocus").addEventListener("click", () => {
+        const next = !(readerStage && readerStage.classList.contains("is-focus"));
+        setPracticeFocus(next);
+      });
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (!readerStage || !readerStage.classList.contains("is-focus")) return;
+      if (document.querySelector(".modal-backdrop:not(.hidden)")) return;
+      setPracticeFocus(false);
+    });
+
+    document.querySelectorAll(".nav-tab").forEach((tabBtn) => {
+      tabBtn.addEventListener("click", () => {
+        if (readerStage && readerStage.classList.contains("is-focus")) {
+          setPracticeFocus(false);
+        }
+      });
+    });
+
     if ($("prInspCtx")) {
       $("prInspCtx").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-fill-ctx]");
@@ -5305,6 +5450,7 @@
 
     if ($("btnPrEditRaw")) {
       $("btnPrEditRaw").addEventListener("click", () => {
+        setPracticeFocus(false);
         readerStage.classList.add("hidden");
         pasteStage.classList.remove("hidden");
         if ($("prExcerpt")) $("prExcerpt").focus();
@@ -5355,6 +5501,16 @@
     }
 
     (articleWrap || articleView).addEventListener("click", (e) => {
+      const foldBtn = e.target.closest("[data-fold-pane]");
+      if (foldBtn) {
+        togglePaneFold("pr", foldBtn.dataset.foldPane);
+        return;
+      }
+      const foldedHead = e.target.closest(".is-pane-folded .pr-pane-subhead[data-pane-subhead]");
+      if (foldedHead) {
+        togglePaneFold("pr", foldedHead.dataset.paneSubhead);
+        return;
+      }
       const tok = e.target.closest("[data-pr-word]");
       if (!tok) return;
       (articleWrap || articleView).querySelectorAll(".az-tok.active").forEach((el) => el.classList.remove("active"));
