@@ -1250,13 +1250,13 @@ body.dark .az-pane-btn.active {
   padding-right: 2px;
 }
 .az-ctx-box {
-  padding: 10px 11px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: rgba(0, 113, 227, 0.055);
   border: 1px solid rgba(0, 113, 227, 0.2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 body.dark .az-ctx-box {
   background: rgba(56, 189, 248, 0.09);
@@ -1323,16 +1323,16 @@ body.dark .az-ctx-tag {
   font-weight: 600;
 }
 .az-ctx-sent {
-  padding-top: 6px;
+  padding-top: 5px;
   border-top: 1px dashed rgba(0, 113, 227, 0.22);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 .az-ctx-en {
   font-family: var(--font-ielts-exam);
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.48;
   color: var(--text);
 }
 .az-ctx-hl {
@@ -1346,8 +1346,8 @@ body.dark .az-ctx-hl {
   background: rgba(250, 204, 21, 0.28);
 }
 .az-ctx-zh {
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 11.5px;
+  line-height: 1.48;
   color: var(--text-sub);
 }
 .az-senses-list {

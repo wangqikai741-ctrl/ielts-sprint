@@ -3859,7 +3859,7 @@
       <div class="az-ctx-head">
         <span class="az-ctx-tag">文中意译</span>
         ${headMeaning}
-        ${fillVal ? `<button type="button" class="az-ctx-fill-btn" data-fill-ctx="${esc(fillVal)}" title="将此文中意译填入下方释义框">填入</button>` : ""}
+        ${fillVal ? `<button type="button" class="az-ctx-fill-btn" data-fill-ctx="${esc(fillVal)}" title="保留原释义，把此文中意译追加到下方释义框末尾">+ 追加到释义</button>` : ""}
       </div>
       ${phraseLine}
       <div class="az-ctx-sent">
@@ -3867,6 +3867,24 @@
         ${zhLine}
       </div>
     `;
+  }
+
+  function appendContextualMeaningToInput(inputEl, ctxVal) {
+    if (!inputEl) return;
+    const val = String(ctxVal || "").trim();
+    if (!val) return;
+    const cur = inputEl.value.trim();
+    if (!cur) {
+      inputEl.value = val;
+      App.toast("已填入文中意译");
+    } else if (cur.includes(val)) {
+      App.toast("释义框中已包含这条文中意译");
+    } else {
+      inputEl.value = `${cur}；文中：${val}`;
+      App.toast("已追加到原有释义末尾（原释义已保留）");
+    }
+    inputEl.focus();
+    try { inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length); } catch (e) { /* ignore */ }
   }
 
   function buildWordIndex() {
@@ -4302,6 +4320,9 @@
       $("azInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在生词本 (${esc(v.category)})</span>`;
       $("azInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>词典 / 已存释义：</b>${esc(v.meaning)}</div>${v.note ? `<div class="az-meaning-sub">${esc(v.note)}</div>` : ""}<div id="azExtraSenses"></div></div>${occHtml}${dictLinks}`;
       $("azAddMeaning").value = v.meaning === "（待补充翻译）" ? "" : v.meaning;
+      if ($("azAddCat") && v.category && Array.from($("azAddCat").options).some((o) => o.value === v.category)) {
+        $("azAddCat").value = v.category;
+      }
       $("btnAzAddVocab").textContent = "更新释义";
     } else if (match && match.type === "core") {
       const c = match.data;
@@ -4514,11 +4535,8 @@
     if ($("azInspCtx")) {
       $("azInspCtx").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-fill-ctx]");
-        if (!btn || !$("azAddMeaning")) return;
-        const val = btn.dataset.fillCtx || "";
-        const cur = $("azAddMeaning").value.trim();
-        $("azAddMeaning").value = cur && !cur.includes(val) ? `${cur}；文中：${val}` : val;
-        $("azAddMeaning").focus();
+        if (!btn) return;
+        appendContextualMeaningToInput($("azAddMeaning"), btn.dataset.fillCtx);
       });
     }
 
@@ -4920,6 +4938,9 @@
         if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在生词本 (${esc(v.category)})</span>`;
         if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>词典 / 已存释义：</b>${esc(v.meaning)}</div>${v.note ? `<div class="az-meaning-sub">${esc(v.note)}</div>` : ""}<div id="prExtraSenses"></div></div>${dictLinks}`;
         if ($("prAddMeaning")) $("prAddMeaning").value = v.meaning === "（待补充翻译）" ? "" : v.meaning;
+        if ($("prAddCat") && v.category && Array.from($("prAddCat").options).some((o) => o.value === v.category)) {
+          $("prAddCat").value = v.category;
+        }
         if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "更新释义";
       } else if (match && match.type === "core") {
         const c = match.data;
@@ -5201,11 +5222,8 @@
     if ($("prInspCtx")) {
       $("prInspCtx").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-fill-ctx]");
-        if (!btn || !$("prAddMeaning")) return;
-        const val = btn.dataset.fillCtx || "";
-        const cur = $("prAddMeaning").value.trim();
-        $("prAddMeaning").value = cur && !cur.includes(val) ? `${cur}；文中：${val}` : val;
-        $("prAddMeaning").focus();
+        if (!btn) return;
+        appendContextualMeaningToInput($("prAddMeaning"), btn.dataset.fillCtx);
       });
     }
 
