@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261209h" />
-  <link rel="stylesheet" href="modules.css?v=20261209h" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261209h" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209h" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209h" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261209h" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209h" />
+  <link rel="stylesheet" href="styles.css?v=20261209i" />
+  <link rel="stylesheet" href="modules.css?v=20261209i" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261209i" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209i" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209i" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261209i" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209i" />
   <script>
     (function () {
       try {
@@ -236,6 +236,12 @@
           <strong class="countdown-days" id="daysLeft">--</strong>
           <span class="countdown-label">天</span>
         </div>
+        <button type="button" class="nav-expand-pill" id="btnExpandNavTabs" data-active-tab="dashboard" title="展开导航栏切换页面" aria-label="展开导航栏">
+          <span class="nep-ic" id="navExpandIc" aria-hidden="true"></span>
+          <span class="nep-full" id="navExpandFull">冲刺总览</span>
+          <span class="nep-short" id="navExpandShort">总览</span>
+          <svg class="nep-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
       </div>
 
       <div class="topbar-right">
@@ -319,6 +325,10 @@
       <button class="nav-tab" data-tab="writing" role="tab">
         <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></span>
         <span class="tab-tx-full">写作批改</span><span class="tab-tx-short">写作</span> <span class="tab-count" id="writingCountBadge">0</span>
+      </button>
+      <i class="nav-collapse-div" aria-hidden="true"></i>
+      <button type="button" class="nav-collapse-btn" id="btnCollapseNavTabs" title="收起导航栏，扩大阅读视野" aria-label="收起导航栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
       </button>
     </div>
   </nav>
@@ -1889,8 +1899,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261209h"></script>
-  <script src="app.js?v=20261209h"></script>
-  <script src="modules.js?v=20261209h"></script>
+  <script src="data.js?v=20261209i"></script>
+  <script src="app.js?v=20261209i"></script>
+  <script src="modules.js?v=20261209i"></script>
 </body>
 </html>

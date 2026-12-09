@@ -5034,7 +5034,7 @@
       const topbar = document.querySelector(".topbar");
       const navTabs = document.querySelector(".nav-tabs");
       let stickyBottom = topbar ? topbar.getBoundingClientRect().height : 0;
-      if (navTabs && window.innerWidth > 980) {
+      if (navTabs && window.innerWidth > 980 && !document.body.classList.contains("nav-collapsed")) {
         const navStyle = window.getComputedStyle(navTabs);
         if (navStyle.position === "sticky" || navStyle.position === "fixed") {
           stickyBottom += navTabs.offsetHeight;

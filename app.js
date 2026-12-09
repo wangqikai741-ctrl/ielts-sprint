@@ -988,13 +988,43 @@
   }
 
   // ==================== TABS, SMART SCROLL & THEME ====================
+  const NAV_COLLAPSED_KEY = "bandup_nav_collapsed_v1";
+
+  function syncCollapsedNavPill() {
+    const pill = $("btnExpandNavTabs");
+    if (!pill) return;
+    const activeTab = document.querySelector(".nav-tab.active") || document.querySelector(".nav-tab");
+    if (!activeTab) return;
+    const tabKey = activeTab.dataset.tab || "dashboard";
+    pill.dataset.activeTab = tabKey;
+    const icSlot = $("navExpandIc");
+    const fullSlot = $("navExpandFull");
+    const shortSlot = $("navExpandShort");
+    const tabIc = activeTab.querySelector(".tab-ic");
+    const tabFull = activeTab.querySelector(".tab-tx-full");
+    const tabShort = activeTab.querySelector(".tab-tx-short");
+    if (icSlot && tabIc) icSlot.innerHTML = tabIc.innerHTML;
+    if (fullSlot && tabFull) fullSlot.textContent = tabFull.textContent.trim();
+    if (shortSlot && tabShort) shortSlot.textContent = tabShort.textContent.trim();
+  }
+
+  function setNavTabsCollapsed(collapsed, persist = true) {
+    const isCollapsed = Boolean(collapsed);
+    document.body.classList.toggle("nav-collapsed", isCollapsed);
+    if (persist) {
+      try { localStorage.setItem(NAV_COLLAPSED_KEY, isCollapsed ? "1" : "0"); } catch (e) { /* ignore */ }
+    }
+    syncCollapsedNavPill();
+    syncStickyTop();
+  }
+
   function smartScrollToEl(el, extraGap = 14) {
     if (!el) return;
     const topbar = document.querySelector(".topbar");
     const navTabs = document.querySelector(".nav-tabs");
     const topbarH = topbar ? topbar.getBoundingClientRect().height : 0;
     let stickyOffset = topbarH + extraGap;
-    if (navTabs && window.innerWidth > 980) {
+    if (navTabs && window.innerWidth > 980 && !document.body.classList.contains("nav-collapsed")) {
       const navStyle = window.getComputedStyle(navTabs);
       if (navStyle.position === "sticky" || navStyle.position === "fixed") {
         stickyOffset += navTabs.offsetHeight;
@@ -1017,6 +1047,7 @@
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
         $("tab-" + btn.dataset.tab).classList.add("active");
+        syncCollapsedNavPill();
         hideHlToolbar();
         closeMobileInspectorSheet();
         if (!wasActive) {
@@ -1024,6 +1055,20 @@
         }
       });
     });
+
+    if ($("btnCollapseNavTabs")) {
+      $("btnCollapseNavTabs").addEventListener("click", () => setNavTabsCollapsed(true, true));
+    }
+    if ($("btnExpandNavTabs")) {
+      $("btnExpandNavTabs").addEventListener("click", () => setNavTabsCollapsed(false, true));
+    }
+    try {
+      if (localStorage.getItem(NAV_COLLAPSED_KEY) === "1") {
+        document.body.classList.add("nav-collapsed");
+      }
+    } catch (e) { /* ignore */ }
+    syncCollapsedNavPill();
+    syncStickyTop();
 
     if (state.dark) document.body.classList.add("dark");
     $("btnTheme").addEventListener("click", () => {
@@ -1038,7 +1083,7 @@
     const topbar = document.querySelector(".topbar");
     const navTabs = document.querySelector(".nav-tabs");
     let h = topbar ? topbar.getBoundingClientRect().height : 0;
-    if (navTabs && window.innerWidth > 980) {
+    if (navTabs && window.innerWidth > 980 && !document.body.classList.contains("nav-collapsed")) {
       const pos = getComputedStyle(navTabs).position;
       if (pos === "sticky" || pos === "fixed") h += navTabs.offsetHeight;
     }
