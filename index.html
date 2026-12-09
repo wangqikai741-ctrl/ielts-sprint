@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261209a" />
-  <link rel="stylesheet" href="modules.css?v=20261209a" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261209a" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209a" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261209a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209a" />
+  <link rel="stylesheet" href="styles.css?v=20261209b" />
+  <link rel="stylesheet" href="modules.css?v=20261209b" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261209b" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209b" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261209b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209b" />
   <script>
     (function () {
       try {
@@ -819,17 +819,17 @@
 
             <!-- 2A: Raw Paste Stage -->
             <div class="pr-paste-stage" id="prPasteStage">
-              <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="把刚做完的这一篇听力原文粘贴到这里，点击下方按钮立即标出生词、查词并翻译…"></textarea>
+              <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="可直接粘贴纯英文原文，或直接从雅思哥复制「英文 + 中文对照」全文，系统会自动去序号并分离中英文…"></textarea>
               <div class="pr-paste-actions">
                 <button type="button" class="btn btn-primary btn-sm" id="btnPrInlineScan">
                   <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path></svg>
                   <span id="btnPrInlineScanLbl">扫描生词并开始精听</span>
                 </button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyRaw" title="自动去除雅思哥「1」「2」等句号标记、修复标点空格并整理分段">
+                <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyRaw" title="去除雅思哥序号、修复标点空格，并自动分离粘贴的中英文对照">
                   <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="15" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line><polyline points="17 10 19 12 22 9"></polyline></svg>
                   <span>整理文段</span>
                 </button>
-                <span class="pr-paste-tip">也可以不贴原文，直接跳到最下方存档本次成绩</span>
+                <span class="pr-paste-tip">支持直接粘贴雅思哥中英双语全文，自动分离对照</span>
               </div>
             </div>
 
@@ -842,7 +842,7 @@
                   <span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词 <b id="prCntNew">0</b></span>
                 </div>
                 <div class="pr-reader-tools">
-                  <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyReader" title="一键去除「5」「6」序号、修复标点空格并整理段落">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyReader" title="一键去除「5」「6」或 1. 2. 序号、分离中英文并整理分段">
                     <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="15" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line><polyline points="17 10 19 12 22 9"></polyline></svg>
                     <span>整理文段</span>
                   </button>
@@ -858,7 +858,12 @@
                 <div class="pr-reader-article" id="prArticleView"></div>
 
                 <div class="pr-reader-side">
-                  <div class="az-inspector pr-inline-insp">
+                  <div class="az-pane-switch" id="prSidePaneSwitch" role="tablist">
+                    <button type="button" class="az-pane-btn active" data-pr-pane="detail" role="tab">单词详解</button>
+                    <button type="button" class="az-pane-btn" data-pr-pane="list" role="tab">词频列表 <span class="az-pane-badge" id="prPaneListCnt">0</span></button>
+                  </div>
+
+                  <div class="az-inspector pr-inline-insp" id="prDetailPane">
                     <div class="az-insp-head">
                       <div class="az-insp-title-wrap">
                         <strong class="az-insp-word" id="prInspWord">点击左侧任意单词</strong>
@@ -869,8 +874,11 @@
                         <span>英音</span>
                       </button>
                     </div>
-                    <div class="az-insp-status" id="prInspStatus">点文中高亮或灰色词，右侧立刻出释义并可存入生词本</div>
-                    <div class="az-insp-dict" id="prInspDict"></div>
+                    <div class="az-insp-status" id="prInspStatus">点文中任意单词，自动结合所在句给出文中意译、原词典释义与同义替换</div>
+                    <div class="az-insp-scroll">
+                      <div class="az-ctx-box hidden" id="prInspCtx"></div>
+                      <div class="az-insp-dict" id="prInspDict"></div>
+                    </div>
                     <div class="az-insp-add">
                       <input type="text" id="prAddMeaning" class="text-input input-sm full-width" placeholder="中文释义（自动补全，可修改）" />
                       <div class="az-add-row">
@@ -885,7 +893,7 @@
                     </div>
                   </div>
 
-                  <div class="az-list-panel pr-inline-list">
+                  <div class="az-list-panel pr-inline-list hidden" id="prListPane">
                     <div class="filter-pills az-side-tabs" id="prListTabs">
                       <button type="button" class="pill active" data-pr-ltab="new">未记录新词 (<span id="prTabNewCnt">0</span>)</button>
                       <button type="button" class="pill" data-pr-ltab="matched">已匹配 (<span id="prTabMatchCnt">0</span>)</button>
@@ -1243,6 +1251,11 @@
 
           <!-- Right: Word Inspector + Unrecorded Words List -->
           <div class="analyzer-side">
+            <div class="az-pane-switch" id="azSidePaneSwitch" role="tablist">
+              <button type="button" class="az-pane-btn active" data-az-pane="detail" role="tab">单词详解</button>
+              <button type="button" class="az-pane-btn" data-az-pane="list" role="tab">词频列表 <span class="az-pane-badge" id="azPaneListCnt">0</span></button>
+            </div>
+
             <div class="az-inspector" id="azInspector">
               <div class="az-insp-head">
                 <div class="az-insp-title-wrap">
@@ -1254,8 +1267,11 @@
                   <span>英音</span>
                 </button>
               </div>
-              <div class="az-insp-status" id="azInspStatus">点击文中高亮词查看已有释义，点击普通词可立即查词并加入生词本</div>
-              <div class="az-insp-dict" id="azInspDict"></div>
+              <div class="az-insp-status" id="azInspStatus">点击文中任意词，自动给出文中语境意译与原词典释义</div>
+              <div class="az-insp-scroll">
+                <div class="az-ctx-box hidden" id="azInspCtx"></div>
+                <div class="az-insp-dict" id="azInspDict"></div>
+              </div>
               <div class="az-insp-add az-quick-add" id="azQuickAddForm">
                 <input type="text" id="azAddMeaning" class="text-input input-sm full-width" placeholder="中文释义（自动补全，可修改）" />
                 <div class="az-add-row">
@@ -1270,7 +1286,7 @@
               </div>
             </div>
 
-            <div class="az-lists-card">
+            <div class="az-lists-card hidden" id="azListPane">
               <div class="filter-pills az-side-tabs" id="azListTabs">
                 <button class="pill active" data-az-tab="new">未记录新词 (<span id="azTabNewCnt">0</span>)</button>
                 <button class="pill" data-az-tab="matched">已匹配 (<span id="azTabMatchCnt">0</span>)</button>
@@ -1774,8 +1790,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261209a"></script>
-  <script src="app.js?v=20261209a"></script>
-  <script src="modules.js?v=20261209a"></script>
+  <script src="data.js?v=20261209b"></script>
+  <script src="app.js?v=20261209b"></script>
+  <script src="modules.js?v=20261209b"></script>
 </body>
 </html>
