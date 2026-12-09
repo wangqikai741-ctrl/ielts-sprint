@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261209b" />
-  <link rel="stylesheet" href="modules.css?v=20261209b" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261209b" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209b" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209b" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261209b" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209b" />
+  <link rel="stylesheet" href="styles.css?v=20261209c" />
+  <link rel="stylesheet" href="modules.css?v=20261209c" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261209c" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209c" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209c" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261209c" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209c" />
   <script>
     (function () {
       try {
@@ -817,19 +817,28 @@
               <span class="pr-stage-inline-hint" id="prExcerptLabel">粘贴后点击扫描，可逐词查义入生词本并一键中文翻译</span>
             </div>
 
-            <!-- 2A: Raw Paste Stage -->
+            <!-- 2A: Raw Paste Stage (Dual: Passage + Questions) -->
             <div class="pr-paste-stage" id="prPasteStage">
-              <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="可直接粘贴纯英文原文，或直接从雅思哥复制「英文 + 中文对照」全文，系统会自动去序号并分离中英文…"></textarea>
+              <div class="pr-paste-grid">
+                <div class="pr-paste-col">
+                  <label class="pr-field-lbl" id="prPasteMainLbl">原文（支持直接粘贴雅思哥中英双语全文）</label>
+                  <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="粘贴本篇听力原文或阅读文章（支持英文+中文混贴，自动去序号分离）…"></textarea>
+                </div>
+                <div class="pr-paste-col">
+                  <label class="pr-field-lbl" id="prPasteQLbl">听力问题 / 题目（选填 · 题目里的生词同步雷达扫词）</label>
+                  <textarea id="prQuestions" class="textarea-input full-width pr-paste-area" rows="5" placeholder="粘贴这一篇的题干与选项（如 Q11–Q20），扫描后可点题目里的生词查文中意译，也方便和原文对照找同义替换…"></textarea>
+                </div>
+              </div>
               <div class="pr-paste-actions">
                 <button type="button" class="btn btn-primary btn-sm" id="btnPrInlineScan">
                   <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path></svg>
                   <span id="btnPrInlineScanLbl">扫描生词并开始精听</span>
                 </button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyRaw" title="去除雅思哥序号、修复标点空格，并自动分离粘贴的中英文对照">
+                <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyRaw" title="去除原文与题目里的雅思哥序号、修复标点空格并分离中英文">
                   <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="15" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line><polyline points="17 10 19 12 22 9"></polyline></svg>
                   <span>整理文段</span>
                 </button>
-                <span class="pr-paste-tip">支持直接粘贴雅思哥中英双语全文，自动分离对照</span>
+                <span class="pr-paste-tip">原文与题目可只贴其中一块，也可两块都贴同步扫词对照</span>
               </div>
             </div>
 
@@ -842,6 +851,11 @@
                   <span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词 <b id="prCntNew">0</b></span>
                 </div>
                 <div class="pr-reader-tools">
+                  <div class="pr-view-switch hidden" id="prViewSwitch" role="tablist" aria-label="切换原文与题目视图">
+                    <button type="button" class="pr-view-btn active" data-pr-view="passage" role="tab">原文</button>
+                    <button type="button" class="pr-view-btn" data-pr-view="questions" role="tab">题目</button>
+                    <button type="button" class="pr-view-btn" data-pr-view="both" role="tab">上下对照</button>
+                  </div>
                   <button type="button" class="btn btn-outline btn-sm" id="btnPrTidyReader" title="一键去除「5」「6」或 1. 2. 序号、分离中英文并整理分段">
                     <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="15" y2="12"></line><line x1="4" y1="18" x2="18" y2="18"></line><polyline points="17 10 19 12 22 9"></polyline></svg>
                     <span>整理文段</span>
@@ -850,12 +864,15 @@
                     <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8l6 6"></path><path d="M4 14l6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="M22 22l-5-10-5 10"></path><path d="M14 18h6"></path></svg>
                     <span id="btnPrTranslateLbl">中文译文</span>
                   </button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btnPrEditRaw">修改原文</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnPrEditRaw">修改原文 / 题目</button>
                 </div>
               </div>
 
               <div class="pr-reader-split">
-                <div class="pr-reader-article" id="prArticleView"></div>
+                <div class="pr-reader-left-wrap" id="prArticleWrap" data-view="passage">
+                  <div class="pr-reader-article" id="prArticleView"></div>
+                  <div class="pr-reader-questions hidden" id="prQuestionsView"></div>
+                </div>
 
                 <div class="pr-reader-side">
                   <div class="az-pane-switch" id="prSidePaneSwitch" role="tablist">
@@ -905,23 +922,50 @@
             </div>
           </div>
 
-          <!-- STEP 03: Optional Error Review (Collapsible) + Finish & Archive -->
+          <!-- STEP 03: Answer Comparison (My vs Standard) + Synonym Summary & Error Notes -->
           <div class="pr-linear-step pr-step-last">
             <details class="pr-err-drawer" id="prErrDrawer">
               <summary class="pr-err-summary">
                 <span class="pr-stage-num is-s3">03</span>
-                <span class="pr-stage-title">错题复盘（选填）</span>
-                <span class="pr-stage-inline-hint">做错的题才需要记：哪题错了 + 题干和原文的同义替换；没错题直接跳过</span>
+                <span class="pr-stage-title">核对答案 & 同义替换总结（选填）</span>
+                <span class="pr-stage-inline-hint">粘贴我的答案与标准答案自动标错，再总结题干和原文的同义替换</span>
                 <svg class="pr-err-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </summary>
-              <div class="pr-grid-notes pr-err-body">
-                <div class="form-group">
-                  <label class="pr-field-lbl" id="prNotesLabel">错题笔记（哪题错、为什么错）</label>
-                  <textarea id="prNotes" class="textarea-input full-width" rows="3" placeholder="如：Q7 receipt 拼错；Q4 漏听 however 后的改口答案"></textarea>
+              <div class="pr-err-body">
+                <!-- 3A: My Answers vs Standard Answers -->
+                <div class="pr-ans-section">
+                  <div class="pr-ans-head">
+                    <span class="pr-sub-kicker">A · 答案对照</span>
+                    <span class="pr-ans-tip">每行一题（支持 11. B 或直接逐行粘贴），自动比对并标出错题</span>
+                  </div>
+                  <div class="pr-grid-notes pr-ans-grid">
+                    <div class="form-group">
+                      <label class="pr-field-lbl" for="prMyAnswers">我的答案</label>
+                      <textarea id="prMyAnswers" class="textarea-input full-width pr-ans-area" rows="3" placeholder="11. B&#10;12. tent&#10;13. C"></textarea>
+                    </div>
+                    <div class="form-group">
+                      <label class="pr-field-lbl" for="prStdAnswers">标准答案</label>
+                      <textarea id="prStdAnswers" class="textarea-input full-width pr-ans-area" rows="3" placeholder="11. B&#10;12. theme&#10;13. A"></textarea>
+                    </div>
+                  </div>
+                  <div class="pr-ans-diff hidden" id="prAnsDiffBox"></div>
                 </div>
-                <div class="form-group">
-                  <label class="pr-field-lbl" id="prSynLabel">错题同义替换（每行：题干词 = 原文词）</label>
-                  <textarea id="prSynonyms" class="textarea-input full-width" rows="3" placeholder="compulsory = mandatory&#10;book = reserve&#10;cost = expense"></textarea>
+
+                <!-- 3B: Synonym Replacement Summary & Error Notes -->
+                <div class="pr-syn-section">
+                  <div class="pr-ans-head">
+                    <span class="pr-sub-kicker">B · 同义替换与错因总结</span>
+                  </div>
+                  <div class="pr-grid-notes">
+                    <div class="form-group">
+                      <label class="pr-field-lbl" id="prSynLabel">同义替换总结（每行：题干词 = 原文词）</label>
+                      <textarea id="prSynonyms" class="textarea-input full-width" rows="3" placeholder="compulsory = mandatory&#10;book = reserve&#10;cost = expense"></textarea>
+                    </div>
+                    <div class="form-group">
+                      <label class="pr-field-lbl" id="prNotesLabel">错题笔记（哪题错、为什么错）</label>
+                      <textarea id="prNotes" class="textarea-input full-width" rows="3" placeholder="如：Q12 theme 听成 tent；Q14 漏听 however 后的改口答案"></textarea>
+                    </div>
+                  </div>
                 </div>
               </div>
             </details>
@@ -1233,20 +1277,36 @@
             <button class="btn btn-primary btn-sm" id="btnRunAnalyzer">开始扫描匹配</button>
             <button class="btn btn-outline btn-sm" id="btnSaveAzToPractice" title="存入或更新对应的听力 / 阅读记录">存入精听</button>
           </div>
-          <textarea id="azRawText" class="textarea-input full-width" rows="5" placeholder="把精读完的剑桥雅思阅读 Passage 原文、或者听力 Audio Script 对话全文粘贴到这里，点击「开始扫描匹配」…"></textarea>
+          <div class="pr-paste-grid az-paste-grid">
+            <div class="pr-paste-col">
+              <label class="pr-field-lbl">原文（听力 Audio Script / 阅读 Passage，支持中英混贴）</label>
+              <textarea id="azRawText" class="textarea-input full-width pr-paste-area" rows="4" placeholder="粘贴剑桥雅思原文全文，点击「开始扫描匹配」…"></textarea>
+            </div>
+            <div class="pr-paste-col">
+              <label class="pr-field-lbl">题目 / 问题（选填 · 题干里的生词也会同步扫描）</label>
+              <textarea id="azQuestionsText" class="textarea-input full-width pr-paste-area" rows="4" placeholder="粘贴对应的听力问题或阅读题干选项，方便查题干生词并与原文对照…"></textarea>
+            </div>
+          </div>
         </div>
 
         <div class="analyzer-summary-bar" id="azSummaryBar">
-          <span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背串文高频词：<b id="azCountCore">0</b></span>
-          <span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 生词本记录词：<b id="azCountVocab">0</b></span>
-          <span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录中高级新词：<b id="azCountNew">0</b></span>
-          <span class="muted" style="margin-left:auto;font-size:12px;">点击文中任意单词即可右侧查词并加入生词本</span>
+          <span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背高频词 <b id="azCountCore">0</b></span>
+          <span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 生词本 <b id="azCountVocab">0</b></span>
+          <span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词 <b id="azCountNew">0</b></span>
+          <div class="pr-view-switch hidden" id="azViewSwitch" role="tablist" style="margin-left:auto;">
+            <button type="button" class="pr-view-btn active" data-az-view="passage" role="tab">原文</button>
+            <button type="button" class="pr-view-btn" data-az-view="questions" role="tab">题目</button>
+            <button type="button" class="pr-view-btn" data-az-view="both" role="tab">上下对照</button>
+          </div>
         </div>
 
         <div class="analyzer-split">
-          <!-- Left: Annotated Article -->
-          <div class="analyzer-article" id="azArticleView">
-            <div class="empty-state">在上方粘贴剑桥真题原文并点击「开始扫描匹配」，这里会自动标出你背过的串文词、生词本词汇，并筛出未记录的新词。</div>
+          <!-- Left: Annotated Article + Questions -->
+          <div class="az-article-wrap" id="azArticleWrap" data-view="passage">
+            <div class="analyzer-article" id="azArticleView">
+              <div class="empty-state">在上方粘贴原文与题目并点击「开始扫描匹配」，这里会自动标出已背高频词、生词本词汇，并筛出未记录的新词。</div>
+            </div>
+            <div class="analyzer-article analyzer-questions hidden" id="azQuestionsView"></div>
           </div>
 
           <!-- Right: Word Inspector + Unrecorded Words List -->
@@ -1790,8 +1850,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261209b"></script>
-  <script src="app.js?v=20261209b"></script>
-  <script src="modules.js?v=20261209b"></script>
+  <script src="data.js?v=20261209c"></script>
+  <script src="app.js?v=20261209c"></script>
+  <script src="modules.js?v=20261209c"></script>
 </body>
 </html>

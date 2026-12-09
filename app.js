@@ -2074,20 +2074,31 @@
     if ($("prSourceLabel")) $("prSourceLabel").textContent = isListen ? "听力篇目" : "阅读篇目";
     if ($("prSource")) $("prSource").placeholder = isListen ? "例如：剑10 Test 1 Part 1" : "例如：剑10 Test 1 Passage 1";
     if ($("prCorrectLabel")) $("prCorrectLabel").textContent = "做对题数";
-    if ($("prStage2Title")) $("prStage2Title").textContent = isListen ? "贴入听力原文 · 原地扫生词与双语翻译" : "贴入阅读原文 · 原地扫生词与双语翻译";
+    if ($("prStage2Title")) $("prStage2Title").textContent = isListen ? "贴入听力原文与问题 · 原地扫生词与双语翻译" : "贴入阅读原文与题目 · 原地扫生词与双语翻译";
     if ($("prExcerptLabel")) {
-      $("prExcerptLabel").textContent = "粘贴后点击扫描，可逐词查义存生词本并一键中文翻译";
+      $("prExcerptLabel").textContent = "支持直接粘贴雅思哥中英混排，原文与题目里的生词一并扫描";
+    }
+    if ($("prPasteMainLbl")) {
+      $("prPasteMainLbl").textContent = isListen ? "听力原文（支持雅思哥中英双语全文）" : "阅读原文（支持中英双语全文）";
+    }
+    if ($("prPasteQLbl")) {
+      $("prPasteQLbl").textContent = isListen ? "听力问题（选填 · 题干与选项同步扫生词）" : "阅读题目（选填 · 题干与选项同步扫生词）";
     }
     if ($("prExcerpt")) {
       $("prExcerpt").placeholder = isListen
-        ? "把刚做完的这一篇听力原文粘贴到这里，点击下方按钮立即标出生词、查词并翻译…"
-        : "把刚做完的这一篇阅读文章粘贴到这里，点击下方按钮立即标出生词、查词并翻译…";
+        ? "把刚做完的这一篇听力原文粘贴到这里（支持英文+中文混贴，自动去序号分离）…"
+        : "把刚做完的这一篇阅读文章粘贴到这里（支持英文+中文混贴，自动去序号分离）…";
+    }
+    if ($("prQuestions")) {
+      $("prQuestions").placeholder = isListen
+        ? "把这一篇的听力题干和选项粘贴到这里（如 Q11–Q20），扫描后可点不会的词查文中意译，也方便与原文上下对照…"
+        : "把这一篇的阅读题干和选项粘贴到这里，扫描后可点不会的词查文中意译，也方便与原文对照找同义替换…";
     }
     if ($("btnPrInlineScanLbl")) {
       $("btnPrInlineScanLbl").textContent = isListen ? "扫描生词并开始精听" : "扫描生词并开始精读";
     }
     if ($("prAddCat")) $("prAddCat").value = isListen ? "听力拼写" : "阅读同义";
-    if ($("prSynLabel")) $("prSynLabel").textContent = "错题同义替换（每行：题干词 = 原文词）";
+    if ($("prSynLabel")) $("prSynLabel").textContent = "同义替换总结（每行：题干词 = 原文词）";
     if ($("prNotesLabel")) $("prNotesLabel").textContent = "错题笔记（哪题错、为什么错）";
     if ($("prNotes")) {
       $("prNotes").placeholder = isListen
@@ -2174,6 +2185,117 @@
     if ($("prArchiveTitle")) $("prArchiveTitle").textContent = isListen ? "已存档的听力记录" : "已存档的阅读记录";
   }
 
+  function parseAnswerLines(raw) {
+    const text = String(raw || "").replace(/\r\n?/g, "\n").trim();
+    if (!text) return [];
+    let lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+    // Support compact single-line paste like "A, B, C, D" or "11.B 12.C 13.A"
+    if (lines.length === 1 && /[,，;；]/.test(lines[0])) {
+      lines = lines[0].split(/[,，;；]+/).map((s) => s.trim()).filter(Boolean);
+    } else if (lines.length === 1 && (lines[0].match(/(?:^|\s)Q?\d{1,2}[.、)）:：\s]/gi) || []).length >= 2) {
+      lines = lines[0].split(/\s+(?=Q?\d{1,2}[.、)）:：\s])/i).map((s) => s.trim()).filter(Boolean);
+    }
+    return lines.map((line, idx) => {
+      const m = line.match(/^(?:Q\s*)?(\d{1,2})(?:\s*[.、)）:：\-]\s*|\s+)(.*)$/i);
+      if (m) {
+        return { key: m[1], label: `Q${m[1]}`, val: (m[2] || "").trim() };
+      }
+      return { key: String(idx + 1), label: `#${idx + 1}`, val: line };
+    });
+  }
+
+  function normAnswerToken(v) {
+    return String(v || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[’'`]/g, "'")
+      .replace(/\s+/g, " ")
+      .replace(/^[.,;:!?]+|[.,;:!?]+$/g, "");
+  }
+
+  function isAnswerMatch(mine, std) {
+    const m = normAnswerToken(mine);
+    const s = normAnswerToken(std);
+    if (!m || !s) return false;
+    // Support IELTS slash alternatives like "25 / twenty-five" and optional "(the) park"
+    const alts = s.split(/\s*[/|｜或]\s*/).filter(Boolean);
+    for (const alt of alts) {
+      const bare = normAnswerToken(alt.replace(/\([^)]*\)/g, ""));
+      const full = normAnswerToken(alt.replace(/[()]/g, ""));
+      if (m === bare || m === full) return true;
+    }
+    return m === s;
+  }
+
+  function comparePracticeAnswers(myRaw, stdRaw) {
+    const mine = parseAnswerLines(myRaw);
+    const std = parseAnswerLines(stdRaw);
+    if (!mine.length && !std.length) return null;
+    const useKeyed = mine.some((x) => x.label.startsWith("Q")) && std.some((x) => x.label.startsWith("Q"));
+    const items = [];
+    if (useKeyed) {
+      const myMap = new Map(mine.map((x) => [x.key, x]));
+      const stdMap = new Map(std.map((x) => [x.key, x]));
+      const keys = Array.from(new Set([...std.map((x) => x.key), ...mine.map((x) => x.key)]))
+        .sort((a, b) => Number(a) - Number(b));
+      keys.forEach((k) => {
+        const mv = myMap.get(k) ? myMap.get(k).val : "";
+        const sv = stdMap.get(k) ? stdMap.get(k).val : "";
+        items.push({ label: `Q${k}`, mine: mv, std: sv, ok: sv ? isAnswerMatch(mv, sv) : null });
+      });
+    } else {
+      const len = Math.max(mine.length, std.length);
+      for (let i = 0; i < len; i++) {
+        const mv = mine[i] ? mine[i].val : "";
+        const sv = std[i] ? std[i].val : "";
+        const lbl = (std[i] && std[i].label.startsWith("Q") ? std[i].label : (mine[i] && mine[i].label.startsWith("Q") ? mine[i].label : `#${i + 1}`));
+        items.push({ label: lbl, mine: mv, std: sv, ok: sv ? isAnswerMatch(mv, sv) : null });
+      }
+    }
+    const graded = items.filter((it) => it.ok !== null);
+    const correctCount = graded.filter((it) => it.ok).length;
+    const wrongCount = graded.filter((it) => !it.ok).length;
+    return { items, correctCount, wrongCount, totalCount: graded.length };
+  }
+
+  function renderAnswerDiffHtml(diff, showSyncBtn = false) {
+    if (!diff || !diff.items.length) return "";
+    const hasGraded = diff.totalCount > 0;
+    const summary = hasGraded
+      ? `<span class="pr-ans-summary">已比对 <b>${diff.totalCount}</b> 题 · <em class="is-ok">对 ${diff.correctCount}</em> / <em class="is-err">错 ${diff.wrongCount}</em></span>`
+      : `<span class="pr-ans-summary muted">填入标准答案后自动标出错题</span>`;
+    const syncBtn = showSyncBtn && hasGraded
+      ? `<button type="button" class="btn btn-outline btn-sm pr-ans-sync-btn" data-sync-ans-score="${diff.correctCount}/${diff.totalCount}">同步到做对题数</button>`
+      : "";
+    const pills = diff.items
+      .map((it) => {
+        if (it.ok === true) {
+          return `<span class="pr-ans-pill is-ok"><b>${escapeHtml(it.label)}</b> ${escapeHtml(it.mine || it.std)} ✓</span>`;
+        }
+        if (it.ok === false) {
+          return `<span class="pr-ans-pill is-err"><b>${escapeHtml(it.label)}</b> <s>${escapeHtml(it.mine || "空")}</s> → <strong>${escapeHtml(it.std)}</strong></span>`;
+        }
+        return `<span class="pr-ans-pill"><b>${escapeHtml(it.label)}</b> ${escapeHtml(it.mine || it.std)}</span>`;
+      })
+      .join("");
+    return `<div class="pr-ans-diff-head">${summary}${syncBtn}</div><div class="pr-ans-pills">${pills}</div>`;
+  }
+
+  function updateAnswerDiffPreview() {
+    const box = $("prAnsDiffBox");
+    if (!box) return;
+    const myRaw = ($("prMyAnswers") && $("prMyAnswers").value) || "";
+    const stdRaw = ($("prStdAnswers") && $("prStdAnswers").value) || "";
+    const diff = comparePracticeAnswers(myRaw, stdRaw);
+    if (!diff || !diff.items.length) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    box.classList.remove("hidden");
+    box.innerHTML = renderAnswerDiffHtml(diff, true);
+  }
+
   function renderPracticeRecords() {
     const all = state.practiceRecords;
     const listen = all.filter((r) => r.type === "listening");
@@ -2222,27 +2344,45 @@
           .map((s) => s.trim())
           .filter(Boolean);
         const hasExcerpt = Boolean(r.excerptHtml || r.excerpt);
-        const hasMeta = Boolean(synLines.length || r.notes);
+        const hasQuestions = Boolean((r.questions || "").trim());
+        const ansDiff = comparePracticeAnswers(r.myAnswers || "", r.stdAnswers || "");
+        const hasAns = Boolean(ansDiff && ansDiff.items.length);
+        const hasMeta = Boolean(synLines.length || r.notes || hasAns);
         const rawText = r.excerpt || "";
         const lineCount = rawText ? rawText.split(/\n/).length : 0;
         const isLongExcerpt = rawText.length > 420 || lineCount > 7;
         const hasSavedTrans = Array.isArray(r.translations) && r.translations.length > 0;
+        const canLoadInline = Boolean(r.excerpt || hasQuestions);
 
-        const excerptBlock = hasExcerpt ? `
+        const excerptBlock = (hasExcerpt || hasQuestions) ? `
           <div class="pr-rec-excerpt-col">
-            <div class="pr-rec-col-head">
-              <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}${hasSavedTrans ? " · 已含中文译文" : ""}</span>
-              ${isLongExcerpt ? `<button type="button" class="btn btn-ghost btn-sm pr-expand-btn" data-pr-expand="${escapeHtml(r.id)}">展开全文</button>` : ""}
-            </div>
-            <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
+            ${hasExcerpt ? `
+              <div class="pr-rec-col-head">
+                <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}${hasSavedTrans ? " · 已含中文译文" : ""}${hasQuestions ? " · 含题目" : ""}</span>
+                ${isLongExcerpt ? `<button type="button" class="btn btn-ghost btn-sm pr-expand-btn" data-pr-expand="${escapeHtml(r.id)}">展开全文</button>` : ""}
+              </div>
+              <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
+            ` : ""}
+            ${hasQuestions ? `
+              <details class="pr-rec-q-fold"${!hasExcerpt ? " open" : ""}>
+                <summary class="pr-rec-q-sum">${isRecListen ? "查看已存听力问题" : "查看已存阅读题目"}</summary>
+                <div class="record-excerpt pr-rec-q-body">${escapeHtml(r.questions)}</div>
+              </details>
+            ` : ""}
           </div>
         ` : "";
 
         const metaBlock = hasMeta ? `
           <div class="pr-rec-meta-col">
+            ${hasAns ? `
+              <div class="pr-rec-meta-section">
+                <span class="field-label">答案核对</span>
+                <div class="pr-rec-ans-box">${renderAnswerDiffHtml(ansDiff, false)}</div>
+              </div>
+            ` : ""}
             ${synLines.length ? `
               <div class="pr-rec-meta-section">
-                <span class="field-label">错题同义替换</span>
+                <span class="field-label">同义替换总结</span>
                 <div class="synonym-chips">
                   ${synLines.map((line) => `<span class="syn-chip">${escapeHtml(line)}</span>`).join("")}
                 </div>
@@ -2257,9 +2397,9 @@
           </div>
         ` : "";
 
-        const bodyClass = hasExcerpt && hasMeta
+        const bodyClass = (hasExcerpt || hasQuestions) && hasMeta
           ? "pr-rec-body has-both"
-          : (hasMeta && !hasExcerpt && synLines.length && r.notes ? "pr-rec-body is-meta-only" : "pr-rec-body");
+          : (hasMeta && !hasExcerpt && !hasQuestions && (synLines.length || hasAns) && r.notes ? "pr-rec-body is-meta-only" : "pr-rec-body");
 
         return `
           <div class="record-card pr-record-card" data-rec-card="${escapeHtml(r.id)}">
@@ -2271,13 +2411,13 @@
                 ${r.correct !== "" ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
               </div>
               <div class="pr-rec-actions">
-                ${r.excerpt ? `<button class="btn btn-outline btn-sm" data-pr-open-inline="${escapeHtml(r.id)}">${SF.spark} <span>${openLabel}</span></button>` : ""}
+                ${canLoadInline ? `<button class="btn btn-outline btn-sm" data-pr-open-inline="${escapeHtml(r.id)}">${SF.spark} <span>${openLabel}</span></button>` : ""}
                 <button class="btn btn-ghost btn-sm" data-pr-switch-type="${escapeHtml(r.id)}" title="移动这条记录到${isRecListen ? "阅读工作台" : "听力工作台"}">${switchLabel}</button>
                 <button class="btn btn-ghost btn-sm" data-pr-edit="${escapeHtml(r.id)}">编辑</button>
                 <button class="btn btn-danger-ghost btn-sm" data-pr-del="${escapeHtml(r.id)}">删</button>
               </div>
             </div>
-            ${(hasExcerpt || hasMeta) ? `<div class="${bodyClass}">${excerptBlock}${metaBlock}</div>` : ""}
+            ${(hasExcerpt || hasQuestions || hasMeta) ? `<div class="${bodyClass}">${excerptBlock}${metaBlock}</div>` : ""}
           </div>
         `;
       })
@@ -2302,6 +2442,10 @@
     $("prSynonyms").value = "";
     $("prNotes").value = "";
     $("prExcerpt").value = "";
+    if ($("prQuestions")) $("prQuestions").value = "";
+    if ($("prMyAnswers")) $("prMyAnswers").value = "";
+    if ($("prStdAnswers")) $("prStdAnswers").value = "";
+    updateAnswerDiffPreview();
     $("prDate").value = todayStr();
     $("btnCancelPracticeEdit").classList.add("hidden");
     if ($("prLiveScorePreview")) $("prLiveScorePreview").classList.add("hidden");
@@ -3553,8 +3697,12 @@
           $("prMinutes").placeholder = `如 ${pill.dataset.quickMin || "8"}`;
         }
         if ($("prExcerpt")) $("prExcerpt").value = "";
+        if ($("prQuestions")) $("prQuestions").value = "";
+        if ($("prMyAnswers")) $("prMyAnswers").value = "";
+        if ($("prStdAnswers")) $("prStdAnswers").value = "";
         if ($("prNotes")) $("prNotes").value = "";
         if ($("prSynonyms")) $("prSynonyms").value = "";
+        updateAnswerDiffPreview();
         if ($("prErrDrawer")) $("prErrDrawer").open = false;
         if (window.IELTSPracticeReader) window.IELTSPracticeReader.reset();
         updatePrLiveScorePreview();
@@ -3585,12 +3733,30 @@
       });
     }
 
+    ["prMyAnswers", "prStdAnswers"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("input", updateAnswerDiffPreview);
+    });
+    if ($("prAnsDiffBox")) {
+      $("prAnsDiffBox").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sync-ans-score]");
+        if (!btn) return;
+        const [c, t] = String(btn.dataset.syncAnsScore || "").split("/");
+        if ($("prCorrect") && c !== undefined) $("prCorrect").value = c;
+        if ($("prTotal") && t) $("prTotal").value = t;
+        updatePrLiveScorePreview();
+        showToast(`已同步成绩：做对 ${c} / ${t} 题`);
+      });
+    }
+
     $("btnSavePractice").addEventListener("click", () => {
       const source = $("prSource").value.trim();
       if (!source) return showToast("请填写篇目名称（如：剑10 Test 1 Part 1）");
 
       const editId = $("prEditId").value;
       const savedTrans = window.IELTSPracticeReader ? window.IELTSPracticeReader.getTranslations() : null;
+      const savedQTrans = window.IELTSPracticeReader && window.IELTSPracticeReader.getQuestionTranslations
+        ? window.IELTSPracticeReader.getQuestionTranslations()
+        : null;
       const payload = {
         id: editId || "pr-" + Date.now(),
         type: currentPracticeMode,
@@ -3601,10 +3767,16 @@
         minutes: $("prMinutes").value,
         synonyms: $("prSynonyms").value.trim(),
         notes: $("prNotes").value.trim(),
-        excerpt: $("prExcerpt").value.trim()
+        excerpt: $("prExcerpt").value.trim(),
+        questions: ($("prQuestions") && $("prQuestions").value.trim()) || "",
+        myAnswers: ($("prMyAnswers") && $("prMyAnswers").value.trim()) || "",
+        stdAnswers: ($("prStdAnswers") && $("prStdAnswers").value.trim()) || ""
       };
       if (Array.isArray(savedTrans) && savedTrans.length) {
         payload.translations = savedTrans;
+      }
+      if (Array.isArray(savedQTrans) && savedQTrans.length) {
+        payload.questionTranslations = savedQTrans;
       }
 
       const normStr = (v) => String(v || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -3619,6 +3791,9 @@
             if (!payload.translations && state.practiceRecords[idx].translations) {
               payload.translations = state.practiceRecords[idx].translations;
             }
+          }
+          if (state.practiceRecords[idx].questions === payload.questions && !payload.questionTranslations && state.practiceRecords[idx].questionTranslations) {
+            payload.questionTranslations = state.practiceRecords[idx].questionTranslations;
           }
           state.practiceRecords[idx] = payload;
           savedRecordId = payload.id;
@@ -3644,7 +3819,11 @@
             synonyms: payload.synonyms || prev.synonyms || "",
             notes: payload.notes || prev.notes || "",
             excerpt: nextExcerpt,
-            translations: payload.translations || prev.translations
+            questions: payload.questions || prev.questions || "",
+            myAnswers: payload.myAnswers || prev.myAnswers || "",
+            stdAnswers: payload.stdAnswers || prev.stdAnswers || "",
+            translations: payload.translations || prev.translations,
+            questionTranslations: payload.questionTranslations || prev.questionTranslations
           };
           if (prev.excerpt === nextExcerpt && prev.excerptHtml) {
             nextRec.excerptHtml = prev.excerptHtml;
@@ -3704,15 +3883,33 @@
       $("prSynonyms").value = rec.synonyms || "";
       $("prNotes").value = rec.notes || "";
       $("prExcerpt").value = rec.excerpt || "";
+      if ($("prQuestions")) $("prQuestions").value = rec.questions || "";
+      if ($("prMyAnswers")) $("prMyAnswers").value = rec.myAnswers || "";
+      if ($("prStdAnswers")) $("prStdAnswers").value = rec.stdAnswers || "";
+      updateAnswerDiffPreview();
       $("btnCancelPracticeEdit").classList.remove("hidden");
       if ($("btnSavePractice")) $("btnSavePractice").textContent = "保存修改并更新存档";
-      if ($("prErrDrawer")) $("prErrDrawer").open = Boolean((rec.notes || "").trim() || (rec.synonyms || "").trim());
+      if ($("prErrDrawer")) {
+        $("prErrDrawer").open = Boolean(
+          (rec.notes || "").trim() ||
+          (rec.synonyms || "").trim() ||
+          (rec.myAnswers || "").trim() ||
+          (rec.stdAnswers || "").trim()
+        );
+      }
       updatePrLiveScorePreview();
       syncPracticeModeUI();
       renderPracticeRecords();
       if (window.IELTSPracticeReader) {
-        if (autoScanInline && rec.excerpt) {
-          window.IELTSPracticeReader.scan(rec.excerpt, rec.translations || null);
+        if (autoScanInline && (rec.excerpt || rec.questions)) {
+          window.IELTSPracticeReader.scan(
+            rec.excerpt || "",
+            rec.translations || null,
+            null,
+            rec.questions || "",
+            rec.questionTranslations || null,
+            null
+          );
         } else {
           window.IELTSPracticeReader.reset();
         }
