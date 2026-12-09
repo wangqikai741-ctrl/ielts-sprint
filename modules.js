@@ -3206,6 +3206,159 @@
   let azLastResult = { coreList: [], vocabList: [], newList: [] };
   let azSelectedToken = "";
 
+  // ==================== 5A) 雅思哥/剑桥原文智能整理 ====================
+  function cleanIeltsPassageText(rawText) {
+    const original = String(rawText || "");
+    if (!original.trim()) {
+      return { text: "", changed: false, removedMarkers: 0, fixedSpaces: 0, mergedParas: 0, mode: "empty" };
+    }
+
+    let text = original
+      .replace(/\r\n?/g, "\n")
+      .replace(/[\u200B-\u200D\uFEFF]/g, "")
+      .replace(/[\u00A0\u3000]/g, " ");
+
+    const rawLines = text.split("\n");
+    const keptLines = [];
+    let removedMarkers = 0;
+    let fixedSpaces = 0;
+
+    const standaloneNoiseRe = /^(?:(?:「|『|【|\[|\(|（)\s*\d{1,3}\s*(?:」|』|】|\]|\)|）)|\d{1,3}[.、)）]?|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?|(?:音频原文|听力原文|精听原文|阅读原文|收起原文|展开原文|显示译文|隐藏译文|单句循环|Audio\s*Script|Transcript)\s*[:：]?)$/i;
+    const leadingMarkerRe = /^(?:(?:「|『|【|\[|\(|（)\s*\d{1,3}\s*(?:」|』|】|\]|\)|）)\s*|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\s+)/;
+    const inlineBracketNumRe = /\s*(?:「|『|【)\s*\d{1,3}\s*(?:」|』|】)\s*/g;
+    const sectionHeaderRe = /^(?:[A-H]|(?:Paragraph|Section)\s+[A-H])(?:\s*[:.\-])?$/i;
+    const speakerLineRe = /^[A-Z][A-Za-z0-9\s.'-]{0,20}:\s*/;
+    const questionTagRe = /^(?:Q\d{1,2}|Question\s+\d{1,2})\b/i;
+
+    for (const rLine of rawLines) {
+      let line = rLine.trim();
+      if (!line) continue;
+
+      if (standaloneNoiseRe.test(line)) {
+        removedMarkers += 1;
+        continue;
+      }
+
+      if (leadingMarkerRe.test(line)) {
+        line = line.replace(leadingMarkerRe, "").trim();
+        removedMarkers += 1;
+      }
+
+      line = line.replace(inlineBracketNumRe, () => {
+        removedMarkers += 1;
+        return " ";
+      }).trim();
+
+      if (!line) continue;
+
+      const beforeSpace = line;
+      line = line
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/\s+([,.;!?])/g, "$1")
+        .replace(/([.!?])([A-Z][a-z])/g, "$1 $2")
+        .replace(/([,;])([A-Za-z])/g, "$1 $2");
+      if (line !== beforeSpace) fixedSpaces += 1;
+
+      keptLines.push(line);
+    }
+
+    if (!keptLines.length) {
+      return { text: "", changed: original.trim() !== "", removedMarkers, fixedSpaces, mergedParas: 0, mode: "empty" };
+    }
+
+    const isStructuralLine = (l) => sectionHeaderRe.test(l) || speakerLineRe.test(l) || questionTagRe.test(l);
+
+    // Phase 1: Repair mid-sentence hard wraps (e.g., copied from PDF)
+    const unwrapped = [];
+    const keepHyphenPrefixRe = /\b(?:long|short|well|self|high|low|full|part|mid|multi|non|pre|post|co|anti|over|under|open|weight|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|fifty)-$/i;
+    for (let i = 0; i < keptLines.length; i++) {
+      const cur = keptLines[i];
+      if (!unwrapped.length) {
+        unwrapped.push(cur);
+        continue;
+      }
+      const prev = unwrapped[unwrapped.length - 1];
+      const prevEndsSentence = /[.!?:"'”’…)]$/.test(prev);
+      const prevIsStruct = isStructuralLine(prev);
+      const curIsStruct = isStructuralLine(cur);
+      if (!prevIsStruct && !curIsStruct && !prevEndsSentence) {
+        if (prev.endsWith("-") && /^[a-z]/.test(cur)) {
+          unwrapped[unwrapped.length - 1] = keepHyphenPrefixRe.test(prev)
+            ? prev + cur
+            : prev.slice(0, -1) + cur;
+        } else {
+          unwrapped[unwrapped.length - 1] = prev + " " + cur;
+        }
+      } else {
+        unwrapped.push(cur);
+      }
+    }
+
+    // Phase 2: Detect dialogue vs sentence-split monologue/article
+    const sectionHeaderCount = unwrapped.filter((l) => sectionHeaderRe.test(l)).length;
+    const contentLines = unwrapped.filter((l) => !sectionHeaderRe.test(l));
+    const speakerCount = contentLines.filter((l) => speakerLineRe.test(l)).length;
+    const shortOrQCount = contentLines.filter((l) => l.length < 62 || /\?["'”’]?$/.test(l)).length;
+    const isDialogue = sectionHeaderCount < 2 && (speakerCount >= 2 || (contentLines.length >= 4 && shortOrQCount / contentLines.length >= 0.34));
+    const avgLen = contentLines.length
+      ? contentLines.reduce((sum, l) => sum + l.length, 0) / contentLines.length
+      : 0;
+    const alreadyLongParas = contentLines.length > 0 && contentLines.filter((l) => l.length >= 260).length / contentLines.length >= 0.5;
+
+    let finalParas = unwrapped;
+    let mode = isDialogue ? "dialogue" : "passage";
+
+    // Merge sentence-by-sentence monologues into readable ~3-sentence paragraphs (idempotent)
+    if (!isDialogue && !alreadyLongParas && contentLines.length >= 4 && (removedMarkers > 0 || avgLen < 185)) {
+      const grouped = [];
+      let buf = [];
+      let bufLen = 0;
+
+      const flushBuf = () => {
+        if (!buf.length) return;
+        grouped.push(buf.join(" "));
+        buf = [];
+        bufLen = 0;
+      };
+
+      for (const line of unwrapped) {
+        if (sectionHeaderRe.test(line)) {
+          flushBuf();
+          grouped.push(line);
+          continue;
+        }
+        if (speakerLineRe.test(line) || questionTagRe.test(line)) {
+          flushBuf();
+          grouped.push(line);
+          continue;
+        }
+        if (buf.length > 0 && (buf.length >= 3 || (bufLen >= 260 && bufLen + line.length > 420))) {
+          flushBuf();
+        }
+        buf.push(line);
+        bufLen += line.length + 1;
+      }
+      flushBuf();
+      finalParas = grouped;
+    }
+
+    const sep = isDialogue ? "\n" : "\n\n";
+    const cleaned = finalParas.join(sep).trim();
+    const mergedParas = Math.max(0, keptLines.length - finalParas.length);
+    const changed = cleaned !== original.trim();
+
+    return { text: cleaned, changed, removedMarkers, fixedSpaces, mergedParas, mode };
+  }
+
+  function formatTidyToast(res) {
+    if (!res.changed) return "当前文段已很整洁，无需重复整理";
+    const parts = [];
+    if (res.removedMarkers > 0) parts.push(`去除 ${res.removedMarkers} 处序号标记`);
+    if (res.mergedParas > 0) parts.push(`整理合并 ${res.mergedParas} 处零散换行`);
+    if (res.fixedSpaces > 0) parts.push(`修复 ${res.fixedSpaces} 处标点空格`);
+    return parts.length ? `已整理文段：${parts.join("，")}` : "已整理文段格式";
+  }
+
   function buildWordIndex() {
     const s = S();
     const coreMap = new Map();
@@ -3329,7 +3482,7 @@
       box.innerHTML = azLastResult.newList
         .map(
           (item) => `
-          <button class="az-chip az-chip-new" data-az-pick="${esc(item.word)}">
+          <button type="button" class="az-chip az-chip-new${azSelectedToken.toLowerCase() === item.word.toLowerCase() ? " is-active" : ""}" data-az-pick="${esc(item.word)}">
             <span>${esc(item.word)}</span>
             ${item.count > 1 ? `<small>×${item.count}</small>` : ""}
           </button>`
@@ -3347,9 +3500,9 @@
       box.innerHTML = allMatched
         .map(
           (m) => `
-          <div class="az-match-row ${m.kind === "vocab" ? "is-vocab" : "is-core"}" data-az-pick="${esc(m.word)}">
-            <div><b>${esc(m.word)}</b> <span class="cat-chip">${esc(m.tag)}</span></div>
-            <div class="muted">${esc(m.cn)}</div>
+          <div class="az-match-row ${m.kind === "vocab" ? "is-vocab" : "is-core"}${azSelectedToken.toLowerCase() === m.word.toLowerCase() ? " is-active" : ""}" data-az-pick="${esc(m.word)}">
+            <div class="az-match-left"><b>${esc(m.word)}</b> <span class="cat-chip">${esc(m.tag)}</span></div>
+            <div class="az-match-cn muted" title="${esc(m.cn)}">${esc(m.cn)}</div>
           </div>`
         )
         .join("");
@@ -3383,24 +3536,24 @@
     if (match && match.type === "vocab") {
       const v = match.data;
       $("azInspPhonetic").textContent = v.phonetic || "";
-      $("azInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在我的生词本 (${esc(v.category)})</span>`;
-      $("azInspDict").innerHTML = `<div class="az-meaning-box"><b>释义：</b>${esc(v.meaning)}${v.note ? `<br><small class="muted">备注：${esc(v.note)}</small>` : ""}</div>${occHtml}${dictLinks}`;
+      $("azInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在生词本 (${esc(v.category)})</span>`;
+      $("azInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>释义：</b>${esc(v.meaning)}</div>${v.note ? `<div class="az-meaning-sub">${esc(v.note)}</div>` : ""}</div>${occHtml}${dictLinks}`;
       $("azAddMeaning").value = v.meaning === "（待补充翻译）" ? "" : v.meaning;
-      $("btnAzAddVocab").textContent = "更新生词本释义";
+      $("btnAzAddVocab").textContent = "更新释义";
     } else if (match && match.type === "core") {
       const c = match.data;
       $("azInspPhonetic").textContent = c.phonetic || "";
       $("azInspStatus").innerHTML = `<span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背串文词 (${esc(c.dayLabel)} · ${esc(c.category)})</span>`;
       const synStr = formatSynonymsInline(c);
-      $("azInspDict").innerHTML = `<div class="az-meaning-box"><b>${esc(c.pos || "")} ${esc(c.cn)}</b>${synStr ? `<br><small><b>同义替换：</b>${esc(synStr)}</small>` : ""}${c.tip ? `<br><small class="muted">${esc(c.tip)}</small>` : ""}</div>${occHtml}${dictLinks}`;
+      $("azInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>${esc(c.pos || "")} ${esc(c.cn)}</b></div>${synStr ? `<div class="az-meaning-sub"><b>同义替换：</b>${esc(synStr)}</div>` : ""}${c.tip ? `<div class="az-meaning-sub">${esc(c.tip)}</div>` : ""}</div>${occHtml}${dictLinks}`;
       $("azAddMeaning").value = `${c.pos ? c.pos + " " : ""}${c.cn}`;
-      $("btnAzAddVocab").textContent = "同时存入我的生词本";
+      $("btnAzAddVocab").textContent = "存入生词本";
     } else {
       $("azInspPhonetic").textContent = "";
       $("azInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（自动查词中…）</span>`;
-      $("azInspDict").innerHTML = `<div class="az-live-box" id="azLiveBox"><span class="muted">正在自动拉取音标、中文释义与高频同义词…</span></div>${occHtml}${dictLinks}`;
+      $("azInspDict").innerHTML = `<div class="az-live-box" id="azLiveBox"><span class="muted">正在拉取音标、中文释义与同义词…</span></div>${occHtml}${dictLinks}`;
       $("azAddMeaning").value = "";
-      $("btnAzAddVocab").textContent = "加入我的生词本";
+      $("btnAzAddVocab").textContent = "加入生词本";
 
       if (App && typeof App.lookupWordOnline === "function") {
         const mySeq = ++azLookupSeq;
@@ -3414,21 +3567,22 @@
           }
           azLiveLookup = res;
           $("azInspPhonetic").textContent = res.phonetic || "";
-          $("azInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（已自动补全，一键入库）</span>`;
+          $("azInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（已补全，一键入库）</span>`;
           if (!$("azAddMeaning").value.trim()) {
             $("azAddMeaning").value = `${res.pos ? res.pos + " " : ""}${res.cn || ""}`.trim();
           }
           if (liveBox) {
             liveBox.innerHTML = `
-              <div><b>${esc(res.pos || "")} ${esc(res.cn || "")}</b></div>
-              ${res.enDef && res.enDef !== res.cn ? `<div class="muted" style="font-size:11.5px;margin-top:2px;">${esc(res.enDef)}</div>` : ""}
-              ${res.synonyms && res.synonyms.length ? `<div style="margin-top:4px;font-size:11.5px;"><b>高频同义词：</b>${esc(res.synonyms.join(" / "))}</div>` : ""}
-              ${res.example ? `<div class="muted" style="margin-top:3px;font-size:11px;">例句：${esc(res.example)}</div>` : ""}
+              <div class="az-meaning-main"><b>${esc(res.pos || "")} ${esc(res.cn || "")}</b></div>
+              ${res.enDef && res.enDef !== res.cn ? `<div class="az-meaning-sub">${esc(res.enDef)}</div>` : ""}
+              ${res.synonyms && res.synonyms.length ? `<div class="az-meaning-sub"><b>高频同义词：</b>${esc(res.synonyms.join(" / "))}</div>` : ""}
+              ${res.example ? `<div class="az-meaning-sub">例句：${esc(res.example)}</div>` : ""}
             `;
           }
         });
       }
     }
+    renderAzSideList();
   }
 
   let azSourceRecordId = null;
@@ -3494,6 +3648,21 @@
         if (azUserPickedType) return;
         const guessed = inferAnalyzerPracticeType($("azTitleInput").value, "");
         syncAzTypeUi(guessed);
+      });
+    }
+
+    if ($("btnAzTidyText")) {
+      $("btnAzTidyText").addEventListener("click", () => {
+        const raw = ($("azRawText") && $("azRawText").value) || "";
+        if (!raw.trim()) return App.toast("请先粘贴原文");
+        const res = cleanIeltsPassageText(raw);
+        if (res.changed && $("azRawText")) {
+          $("azRawText").value = res.text;
+          if ($("azArticleView") && !$("azArticleView").querySelector(".empty-state")) {
+            runPassageAnalyzer();
+          }
+        }
+        App.toast(formatTidyToast(res));
       });
     }
 
@@ -3802,7 +3971,7 @@
         box.innerHTML = prLastResult.newList
           .map(
             (item) => `
-            <button type="button" class="az-chip az-chip-new" data-pr-pick="${esc(item.word)}">
+            <button type="button" class="az-chip az-chip-new${prSelectedToken.toLowerCase() === item.word.toLowerCase() ? " is-active" : ""}" data-pr-pick="${esc(item.word)}">
               <span>${esc(item.word)}</span>
               ${item.count > 1 ? `<small>×${item.count}</small>` : ""}
             </button>`
@@ -3820,9 +3989,9 @@
         box.innerHTML = allMatched
           .map(
             (m) => `
-            <div class="az-match-row ${m.kind === "vocab" ? "is-vocab" : "is-core"}" data-pr-pick="${esc(m.word)}">
-              <div><b>${esc(m.word)}</b> <span class="cat-chip">${esc(m.tag)}</span></div>
-              <div class="muted">${esc(m.cn)}</div>
+            <div class="az-match-row ${m.kind === "vocab" ? "is-vocab" : "is-core"}${prSelectedToken.toLowerCase() === m.word.toLowerCase() ? " is-active" : ""}" data-pr-pick="${esc(m.word)}">
+              <div class="az-match-left"><b>${esc(m.word)}</b> <span class="cat-chip">${esc(m.tag)}</span></div>
+              <div class="az-match-cn muted" title="${esc(m.cn)}">${esc(m.cn)}</div>
             </div>`
           )
           .join("");
@@ -3853,7 +4022,7 @@
         const v = match.data;
         if ($("prInspPhonetic")) $("prInspPhonetic").textContent = v.phonetic || "";
         if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-vocab"><i class="az-dot is-vocab"></i> 已在生词本 (${esc(v.category)})</span>`;
-        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><b>释义：</b>${esc(v.meaning)}${v.note ? `<br><small class="muted">${esc(v.note)}</small>` : ""}</div>${dictLinks}`;
+        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>释义：</b>${esc(v.meaning)}</div>${v.note ? `<div class="az-meaning-sub">${esc(v.note)}</div>` : ""}</div>${dictLinks}`;
         if ($("prAddMeaning")) $("prAddMeaning").value = v.meaning === "（待补充翻译）" ? "" : v.meaning;
         if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "更新释义";
       } else if (match && match.type === "core") {
@@ -3861,7 +4030,7 @@
         const synStr = formatSynonymsInline(c);
         if ($("prInspPhonetic")) $("prInspPhonetic").textContent = c.phonetic || "";
         if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-core"><i class="az-dot is-core"></i> 已背串文词 (${esc(c.dayLabel)})</span>`;
-        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><b>${esc(c.pos || "")} ${esc(c.cn)}</b>${synStr ? `<br><small><b>同义替换：</b>${esc(synStr)}</small>` : ""}</div>${dictLinks}`;
+        if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-meaning-box"><div class="az-meaning-main"><b>${esc(c.pos || "")} ${esc(c.cn)}</b></div>${synStr ? `<div class="az-meaning-sub"><b>同义替换：</b>${esc(synStr)}</div>` : ""}</div>${dictLinks}`;
         if ($("prAddMeaning")) $("prAddMeaning").value = `${c.pos ? c.pos + " " : ""}${c.cn}`;
         if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "存入生词本";
       } else {
@@ -3889,13 +4058,14 @@
             }
             if (liveBox) {
               liveBox.innerHTML = `
-                <div><b>${esc(res.pos || "")} ${esc(res.cn || "")}</b></div>
-                ${res.synonyms && res.synonyms.length ? `<div style="margin-top:4px;font-size:11.5px;"><b>高频同义词：</b>${esc(res.synonyms.join(" / "))}</div>` : ""}
+                <div class="az-meaning-main"><b>${esc(res.pos || "")} ${esc(res.cn || "")}</b></div>
+                ${res.synonyms && res.synonyms.length ? `<div class="az-meaning-sub"><b>高频同义词：</b>${esc(res.synonyms.join(" / "))}</div>` : ""}
               `;
             }
           });
         }
       }
+      renderSideWordList();
     }
 
     function updateTransBtn() {
@@ -3948,6 +4118,31 @@
         const raw = ($("prExcerpt") && $("prExcerpt").value) || "";
         scanRawText(raw, null);
       });
+    }
+
+    function applyTidyToPractice(rescanInReader) {
+      const box = $("prExcerpt");
+      const raw = (box && box.value) || prParagraphs.join("\n\n");
+      if (!raw.trim()) {
+        App.toast("请先粘贴原文");
+        return;
+      }
+      const res = cleanIeltsPassageText(raw);
+      if (res.changed) {
+        if (box) box.value = res.text;
+        if (rescanInReader) {
+          scanRawText(res.text, null);
+        }
+      }
+      App.toast(formatTidyToast(res));
+    }
+
+    if ($("btnPrTidyRaw")) {
+      $("btnPrTidyRaw").addEventListener("click", () => applyTidyToPractice(false));
+    }
+
+    if ($("btnPrTidyReader")) {
+      $("btnPrTidyReader").addEventListener("click", () => applyTidyToPractice(true));
     }
 
     if ($("btnPrEditRaw")) {
@@ -4057,6 +4252,7 @@
     window.IELTSPracticeReader = {
       scan: scanRawText,
       reset: resetInlineReader,
+      cleanText: cleanIeltsPassageText,
       getTranslations: () => (Array.isArray(prTranslations) && prTranslations.length ? prTranslations : null),
       refreshWordIndex: () => { if (prParagraphs.length) renderArticleHtml(); }
     };
