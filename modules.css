@@ -8826,22 +8826,59 @@ body.dark .route-card .btn.rf-go { color: #0b0d12 !important; }
     display: none !important;
   }
   body.nav-collapsed .topbar {
+    height: 58px;
     border-bottom: 1px solid var(--border) !important;
     box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.06);
   }
   body.dark.nav-collapsed .topbar {
     box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.5);
   }
+  body.nav-collapsed .main-container {
+    padding-top: 22px !important;
+  }
   body.nav-collapsed .pr-reader-split {
-    height: clamp(540px, calc(100vh - 135px), 760px);
+    height: clamp(540px, calc(100vh - 140px), 760px);
+  }
+
+  /* Prevent ANY topbar button or brand subtitle from ever wrapping to 2 vertical lines */
+  .topbar-inner {
+    flex-wrap: nowrap;
+  }
+  .topbar-left,
+  .topbar-right,
+  .topbar-actions {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .brand,
+  .brand-title,
+  .brand-sub,
+  .topbar-actions .btn,
+  .topbar-actions .btn-label-desktop,
+  .search-trigger,
+  .search-trigger-label {
+    white-space: nowrap !important;
+  }
+  .topbar-actions .btn,
+  .search-trigger {
+    flex-shrink: 0;
+  }
+  body.nav-collapsed .topbar-left {
+    gap: 10px;
+  }
+  body.nav-collapsed .topbar-right {
+    gap: 8px;
+  }
+  body.nav-collapsed .search-trigger {
+    min-width: 158px;
   }
 
   body.nav-collapsed .nav-expand-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     height: 30px;
-    padding: 0 10px 0 9px;
+    padding: 0 9px 0 9px;
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--surface-alt);
@@ -8882,13 +8919,17 @@ body.dark .route-card .btn.rf-go { color: #0b0d12 !important; }
     height: 14px;
   }
   .nav-expand-pill .nep-caret {
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
     color: var(--text-muted);
     flex-shrink: 0;
   }
-  .nav-expand-pill .nep-short {
+  /* Always show crisp 2-char tab name in topbar so topbar stays airy and never crowds */
+  .nav-expand-pill .nep-full {
     display: none;
+  }
+  .nav-expand-pill .nep-short {
+    display: inline;
   }
 
   /* Match exact Apple HIG semantic accent color per active tab */
@@ -8907,7 +8948,8 @@ body.dark .route-card .btn.rf-go { color: #0b0d12 !important; }
   body.dark .nav-expand-pill[data-active-tab="writing"] .nep-ic   { color: #a78bfa; }
 }
 
-@media (min-width: 981px) and (max-width: 1200px) {
-  .nav-expand-pill .nep-full { display: none; }
-  .nav-expand-pill .nep-short { display: inline; }
+@media (min-width: 981px) and (max-width: 1180px) {
+  .brand-sub { display: none; }
+  .search-trigger { min-width: 132px !important; }
+  .search-trigger-label { max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
 }
