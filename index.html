@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261209d" />
-  <link rel="stylesheet" href="modules.css?v=20261209d" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261209d" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209d" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209d" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261209d" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209d" />
+  <link rel="stylesheet" href="styles.css?v=20261209e" />
+  <link rel="stylesheet" href="modules.css?v=20261209e" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261209e" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209e" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209e" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261209e" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209e" />
   <script>
     (function () {
       try {
@@ -821,11 +821,17 @@
             <div class="pr-paste-stage" id="prPasteStage">
               <div class="pr-paste-grid">
                 <div class="pr-paste-col">
-                  <label class="pr-field-lbl" id="prPasteMainLbl">原文（支持直接粘贴雅思哥中英双语全文）</label>
+                  <div class="pr-paste-col-head">
+                    <label class="pr-field-lbl" id="prPasteMainLbl" for="prExcerpt">原文（支持直接粘贴雅思哥中英双语全文）</label>
+                    <button type="button" class="pr-mini-tidy-btn" id="btnPrTidyPassageOnly" title="清理原文里的序号、乱码字符与零散换行">整理原文</button>
+                  </div>
                   <textarea id="prExcerpt" class="textarea-input full-width pr-paste-area" rows="5" placeholder="粘贴本篇听力原文或阅读文章（支持英文+中文混贴，自动去序号分离）…"></textarea>
                 </div>
                 <div class="pr-paste-col">
-                  <label class="pr-field-lbl" id="prPasteQLbl">听力问题 / 题目（选填 · 题目里的生词同步雷达扫词）</label>
+                  <div class="pr-paste-col-head">
+                    <label class="pr-field-lbl" id="prPasteQLbl" for="prQuestions">听力问题 / 题目（选填 · 题目里的生词同步雷达扫词）</label>
+                    <button type="button" class="pr-mini-tidy-btn" id="btnPrTidyQuestionsOnly" title="清理题目复制过来的乱码符号、断行、拆分选项和多余控件文字">整理题目</button>
+                  </div>
                   <textarea id="prQuestions" class="textarea-input full-width pr-paste-area" rows="5" placeholder="粘贴这一篇的题干与选项（如 Q11–Q20），扫描后可点题目里的生词查文中意译，也方便和原文对照找同义替换…"></textarea>
                 </div>
               </div>
@@ -1279,11 +1285,17 @@
           </div>
           <div class="pr-paste-grid az-paste-grid">
             <div class="pr-paste-col">
-              <label class="pr-field-lbl">原文（听力 Audio Script / 阅读 Passage，支持中英混贴）</label>
+              <div class="pr-paste-col-head">
+                <label class="pr-field-lbl" for="azRawText">原文（听力 Audio Script / 阅读 Passage，支持中英混贴）</label>
+                <button type="button" class="pr-mini-tidy-btn" id="btnAzTidyPassageOnly" title="清理原文里的序号、乱码字符与零散换行">整理原文</button>
+              </div>
               <textarea id="azRawText" class="textarea-input full-width pr-paste-area" rows="4" placeholder="粘贴剑桥雅思原文全文，点击「开始扫描匹配」…"></textarea>
             </div>
             <div class="pr-paste-col">
-              <label class="pr-field-lbl">题目 / 问题（选填 · 题干里的生词也会同步扫描）</label>
+              <div class="pr-paste-col-head">
+                <label class="pr-field-lbl" for="azQuestionsText">题目 / 问题（选填 · 题干里的生词也会同步扫描）</label>
+                <button type="button" class="pr-mini-tidy-btn" id="btnAzTidyQuestionsOnly" title="清理题目复制过来的乱码符号、断行与拆分选项">整理题目</button>
+              </div>
               <textarea id="azQuestionsText" class="textarea-input full-width pr-paste-area" rows="4" placeholder="粘贴对应的听力问题或阅读题干选项，方便查题干生词并与原文对照…"></textarea>
             </div>
           </div>
@@ -1850,8 +1862,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261209d"></script>
-  <script src="app.js?v=20261209d"></script>
-  <script src="modules.js?v=20261209d"></script>
+  <script src="data.js?v=20261209e"></script>
+  <script src="app.js?v=20261209e"></script>
+  <script src="modules.js?v=20261209e"></script>
 </body>
 </html>

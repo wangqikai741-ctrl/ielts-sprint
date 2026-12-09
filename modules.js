@@ -3214,7 +3214,28 @@
   let azViewMode = "passage";
   const sharedTransCache = new Map();
 
-  // ==================== 5A) 雅思哥/剑桥原文智能整理 + 中英自动分离 ====================
+  // ==================== 5A) 雅思哥/剑桥原文智能整理 + 题目去乱码 + 中英自动分离 ====================
+  function sanitizeGarbledText(str) {
+    let fixedGarbled = 0;
+    let out = String(str || "").replace(/\r\n?/g, "\n");
+    const ligMap = { "\uFB00": "ff", "\uFB01": "fi", "\uFB02": "fl", "\uFB03": "ffi", "\uFB04": "ffl", "\uFB05": "st", "\uFB06": "st" };
+    out = out.replace(/[\uFB00-\uFB06]/g, (ch) => { fixedGarbled += 1; return ligMap[ch] || ""; });
+    // Common Wingdings / Symbol bullet PUA chars copied from PDFs/IELTS Bro -> clean bullet
+    out = out.replace(/[\uF0B7\uF0A7\uF0D8\uF0FC\uF076\uF0A8]/g, () => { fixedGarbled += 1; return "- "; });
+    // Strip replacement chars, Private Use Area icon-font glyphs, control chars, bidi/zero-width & soft hyphens
+    out = out.replace(/[\uFFFD\uE000-\uF8FF\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u00AD\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, () => {
+      fixedGarbled += 1;
+      return "";
+    });
+    // Normalize exotic spaces
+    out = out.replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, " ");
+    return { text: out, fixedGarbled };
+  }
+
+  function toHalfWidthAscii(str) {
+    return String(str || "").replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+  }
+
   function isZhDominantLine(line) {
     const zh = (line.match(/[\u4e00-\u9fff]/g) || []).length;
     const en = (line.match(/[A-Za-z]/g) || []).length;
@@ -3261,10 +3282,8 @@
       };
     }
 
-    let text = original
-      .replace(/\r\n?/g, "\n")
-      .replace(/[\u200B-\u200D\uFEFF]/g, "")
-      .replace(/[\u00A0\u3000]/g, " ");
+    const san = sanitizeGarbledText(original);
+    let text = san.text;
 
     const rawLines = text.split("\n");
     const entries = [];
@@ -3502,6 +3521,7 @@
       changed,
       removedMarkers,
       fixedSpaces,
+      fixedGarbled: san.fixedGarbled,
       mergedParas,
       mode
     };
@@ -3510,18 +3530,23 @@
   function parseQuestionsBilingualText(rawText) {
     const original = String(rawText || "");
     if (!original.trim()) {
-      return { text: "", paragraphs: [], translations: null, sentencePairs: [], hasBilingual: false, changed: false, removedMarkers: 0, fixedSpaces: 0 };
+      return { text: "", paragraphs: [], translations: null, sentencePairs: [], hasBilingual: false, changed: false, removedMarkers: 0, fixedSpaces: 0, fixedGarbled: 0 };
     }
-    const text = original
-      .replace(/\r\n?/g, "\n")
-      .replace(/[\u200B-\u200D\uFEFF]/g, "")
-      .replace(/[\u00A0\u3000]/g, " ");
-    const rawLines = text.split("\n");
-    const noiseLineRe = /^(?:(?:「|『|【)\s*\d{1,3}\s*(?:」|』|】)|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?|(?:音频原文|听力原文|精听原文|阅读原文|题目|问题|显示译文|隐藏译文|单句循环)\s*[:：]?)$/i;
+    const san = sanitizeGarbledText(original);
+    const rawLines = san.text.split("\n");
+    const noiseLineRe = /^(?:(?:「|『|【)\s*\d{1,3}\s*(?:」|』|】)|\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?|\d{1,2}\s*\/\s*\d{1,2}|[0-9.]+x|(?:音频原文|听力原文|精听原文|阅读原文|题目|问题|显示译文|隐藏译文|单句循环|单选|多选|填空|匹配|拖拽|收藏|笔记|解析|查看答案|提交|上一题|下一题|标记|高亮|清除|点击播放|原速|请输入答案|输入答案|Audio\s*Script|Transcript)\s*[:：]?)$/i;
     const inlineBracketRe = /\s*(?:「|『|【)\s*\d{1,3}\s*(?:」|』|】)\s*/g;
+    const leadingBulletRe = /^[•▪●○□■◆◇➢➔➤·‧∙►▸]+\s*/;
+    const standaloneQNumRe = /^(?:Q\s*)?(\d{1,2})[.、)）:：]?$/i;
+    const standaloneOptRe = /^(?:\(|\[)?([A-H])(?:\)|\])?[.、)）:：]?$/;
+    const qStartRe = /^(?:Q\s*\d{1,2}\b|\d{1,2}[.、)）]\s+)/i;
+    const optStartRe = /^[A-H][.)]\s+/;
+    const headerStartRe = /^(?:Questions?\s+\d|Part\s+[1-4]\b|Section\s+[1-4]\b|Passage\s+[1-3]\b|Choose\b|Write\s+(?:NO\s+MORE|ONE|TWO|THREE)|Complete\b|Label\b|Match\b)/i;
+
     let removedMarkers = 0;
     let fixedSpaces = 0;
-    const entries = [];
+    let fixedGarbled = san.fixedGarbled;
+    const cleanedRaw = [];
 
     for (const rLine of rawLines) {
       let line = rLine.trim();
@@ -3536,18 +3561,102 @@
       }).trim();
       if (!line) continue;
 
+      if (leadingBulletRe.test(line)) {
+        line = line.replace(leadingBulletRe, "- ");
+        fixedGarbled += 1;
+      }
+
       const zhLine = isZhDominantLine(line);
       if (!zhLine) {
         const before = line;
-        line = line
+        line = toHalfWidthAscii(line)
+          .replace(/[‘’`]/g, "'")
+          .replace(/[“”]/g, "\"")
+          .replace(/_{3,}|\.{4,}|…{2,}/g, "_____")
           .replace(/[ \t]{2,}/g, " ")
           .replace(/\s+([,.;!?])/g, "$1")
-          .replace(/([.!?])([A-Z][a-z])/g, "$1 $2");
+          .replace(/([.!?])([A-Z][a-z])/g, "$1 $2")
+          .replace(/^(\d{1,2})[.、)）]\s*(?=\S)/, "$1. ")
+          .replace(/^([A-H])[.、)）]\s+(?=\S)/, "$1. ");
         if (line !== before) fixedSpaces += 1;
       } else {
         line = line.replace(/[ \t]{2,}/g, " ");
       }
-      entries.push({ text: line, lang: zhLine ? "zh" : "en" });
+      cleanedRaw.push({ text: line, lang: zhLine ? "zh" : "en" });
+    }
+
+    // Phase 1: Rejoin split question numbers ("11" + "What is..."), split options ("A" + "25 people"), and split inline fill-in-the-blanks ("The pool is" + "11" + "metres long.")
+    const mergedEntries = [];
+    for (let i = 0; i < cleanedRaw.length; i++) {
+      const cur = cleanedRaw[i];
+      if (cur.lang === "en") {
+        const qNumMatch = cur.text.match(standaloneQNumRe);
+        if (qNumMatch) {
+          const num = qNumMatch[1];
+          const prev = mergedEntries.length ? mergedEntries[mergedEntries.length - 1] : null;
+          const next = i + 1 < cleanedRaw.length ? cleanedRaw[i + 1] : null;
+          const prevIncomplete = prev && prev.lang === "en" && !/[.!?:"')]$/.test(prev.text) && !headerStartRe.test(prev.text);
+          // Sandwiched fill-in-the-blank inside a broken sentence
+          if (prevIncomplete && next && next.lang === "en" && !qStartRe.test(next.text) && !optStartRe.test(next.text) && !headerStartRe.test(next.text) && !standaloneQNumRe.test(next.text) && !standaloneOptRe.test(next.text)) {
+            prev.text = `${prev.text} [${num}] _____ ${next.text}`.replace(/\s{2,}/g, " ");
+            fixedSpaces += 1;
+            i += 1;
+            continue;
+          }
+          // Trailing blank at end of sentence ("The maximum age is" + "11")
+          if (prevIncomplete) {
+            prev.text = `${prev.text} [${num}] _____`;
+            fixedSpaces += 1;
+            continue;
+          }
+          // Question number split onto its own line before question stem ("11" + "What is...")
+          if (next && next.lang === "en" && !qStartRe.test(next.text) && !optStartRe.test(next.text) && !standaloneQNumRe.test(next.text) && !standaloneOptRe.test(next.text)) {
+            mergedEntries.push({ text: `${num}. ${next.text}`, lang: "en" });
+            fixedSpaces += 1;
+            i += 1;
+            continue;
+          }
+        }
+
+        const optMatch = cur.text.match(standaloneOptRe);
+        if (optMatch && i + 1 < cleanedRaw.length) {
+          const next = cleanedRaw[i + 1];
+          if (next.lang === "en" && !qStartRe.test(next.text) && !optStartRe.test(next.text) && !standaloneOptRe.test(next.text) && !standaloneQNumRe.test(next.text)) {
+            mergedEntries.push({ text: `${optMatch[1]}. ${next.text}`, lang: "en" });
+            fixedSpaces += 1;
+            i += 1;
+            continue;
+          }
+        }
+      }
+      mergedEntries.push({ ...cur });
+    }
+
+    // Phase 2: Repair accidental mid-sentence wraps inside an English question/option line
+    const entries = [];
+    const keepHyphenRe = /\b(?:long|short|well|self|high|low|full|part|mid|multi|non|pre|post|co|anti|over|under|open|weight|one|two|three|four|five)-$/i;
+    for (let i = 0; i < mergedEntries.length; i++) {
+      const cur = mergedEntries[i];
+      const prev = entries.length ? entries[entries.length - 1] : null;
+      const isContinuation =
+        prev &&
+        prev.lang === "en" &&
+        cur.lang === "en" &&
+        !/[.!?:"')]$/.test(prev.text) &&
+        !headerStartRe.test(prev.text) &&
+        !qStartRe.test(cur.text) &&
+        !optStartRe.test(cur.text) &&
+        !headerStartRe.test(cur.text) &&
+        !cur.text.startsWith("- ") &&
+        /^[a-z0-9(\[]/.test(cur.text);
+      if (isContinuation) {
+        prev.text = prev.text.endsWith("-") && /^[a-z]/.test(cur.text)
+          ? (keepHyphenRe.test(prev.text) ? prev.text + cur.text : prev.text.slice(0, -1) + cur.text)
+          : `${prev.text} ${cur.text}`;
+        fixedSpaces += 1;
+      } else {
+        entries.push(cur);
+      }
     }
 
     const enCount = entries.filter((e) => e.lang === "en").length;
@@ -3574,24 +3683,34 @@
     const hasAnyZh = hasBilingual && items.some((it) => it.zh);
     const translations = hasAnyZh ? items.map((it) => it.zh || "") : null;
     const sentencePairs = items.map((it, idx) => ({ paraIdx: idx, en: it.en, zh: it.zh || "" }));
-    const cleaned = paragraphs.join("\n").trim();
+
+    // Format with clean breathing room before each new numbered question or section header
+    const formattedLines = [];
+    paragraphs.forEach((p, idx) => {
+      if (idx > 0 && (qStartRe.test(p) || headerStartRe.test(p))) {
+        formattedLines.push("");
+      }
+      formattedLines.push(p);
+    });
+    const cleaned = formattedLines.join("\n").trim();
     const changed = cleaned !== original.trim() || hasAnyZh;
 
-    return { text: cleaned, paragraphs, translations, sentencePairs, hasBilingual: hasAnyZh, changed, removedMarkers, fixedSpaces };
+    return { text: cleaned, paragraphs, translations, sentencePairs, hasBilingual: hasAnyZh, changed, removedMarkers, fixedSpaces, fixedGarbled };
   }
 
   function cleanIeltsPassageText(rawText) {
     return parseBilingualIeltsText(rawText);
   }
 
-  function formatTidyToast(res) {
-    if (!res.changed) return "当前文段已很整洁，无需重复整理";
+  function formatTidyToast(res, scopeLabel = "文段") {
+    if (!res.changed) return `当前${scopeLabel}已很整洁，无需重复整理`;
     const parts = [];
     if (res.hasBilingual) parts.push(`分离 ${res.sentencePairs.length} 句中英对照`);
-    if (res.removedMarkers > 0) parts.push(`去除 ${res.removedMarkers} 处序号`);
+    if (res.fixedGarbled > 0) parts.push(`清理 ${res.fixedGarbled} 处乱码符号`);
+    if (res.removedMarkers > 0) parts.push(`去除 ${res.removedMarkers} 处冗余序号`);
     if (res.mergedParas > 0) parts.push(`合并 ${res.mergedParas} 处零散换行`);
-    if (res.fixedSpaces > 0) parts.push(`修复 ${res.fixedSpaces} 处标点空格`);
-    return parts.length ? `已整理文段：${parts.join("，")}` : "已整理文段格式";
+    if (res.fixedSpaces > 0) parts.push(`修复 ${res.fixedSpaces} 处排版断行`);
+    return parts.length ? `已整理${scopeLabel}：${parts.join("，")}` : `已整理${scopeLabel}格式`;
   }
 
   // ==================== 5A-2) 共享翻译与文中语境意译引擎 ====================
@@ -4302,6 +4421,42 @@
       });
     }
 
+    if ($("btnAzTidyPassageOnly")) {
+      $("btnAzTidyPassageOnly").addEventListener("click", () => {
+        const raw = ($("azRawText") && $("azRawText").value) || "";
+        if (!raw.trim()) return App.toast("请先粘贴原文");
+        const res = parseBilingualIeltsText(raw);
+        if (res.changed && $("azRawText")) {
+          $("azRawText").value = res.text;
+          if (res.hasBilingual) {
+            azParagraphs = res.paragraphs;
+            azTranslations = res.translations;
+            azSentencePairs = res.sentencePairs;
+          }
+          if ($("azArticleView") && !$("azArticleView").querySelector(".empty-state")) runPassageAnalyzer(false);
+        }
+        App.toast(formatTidyToast(res, "原文"));
+      });
+    }
+
+    if ($("btnAzTidyQuestionsOnly")) {
+      $("btnAzTidyQuestionsOnly").addEventListener("click", () => {
+        const rawQ = ($("azQuestionsText") && $("azQuestionsText").value) || "";
+        if (!rawQ.trim()) return App.toast("请先粘贴题目");
+        const resQ = parseQuestionsBilingualText(rawQ);
+        if (resQ.changed && $("azQuestionsText")) {
+          $("azQuestionsText").value = resQ.text;
+          if (resQ.hasBilingual) {
+            azQuestionParas = resQ.paragraphs;
+            azQuestionTrans = resQ.translations;
+            azQuestionPairs = resQ.sentencePairs;
+          }
+          if ($("azArticleView") && !$("azArticleView").querySelector(".empty-state")) runPassageAnalyzer(false);
+        }
+        App.toast(formatTidyToast(resQ, "题目"));
+      });
+    }
+
     if ($("btnAzTidyText")) {
       $("btnAzTidyText").addEventListener("click", () => {
         const raw = ($("azRawText") && $("azRawText").value) || "";
@@ -4334,7 +4489,8 @@
           sentencePairs: [...(res.sentencePairs || []), ...(resQ.sentencePairs || [])],
           removedMarkers: (res.removedMarkers || 0) + (resQ.removedMarkers || 0),
           mergedParas: res.mergedParas || 0,
-          fixedSpaces: (res.fixedSpaces || 0) + (resQ.fixedSpaces || 0)
+          fixedSpaces: (res.fixedSpaces || 0) + (resQ.fixedSpaces || 0),
+          fixedGarbled: (res.fixedGarbled || 0) + (resQ.fixedGarbled || 0)
         }));
       });
     }
@@ -4979,8 +5135,43 @@
         sentencePairs: [...(res.sentencePairs || []), ...(resQ.sentencePairs || [])],
         removedMarkers: (res.removedMarkers || 0) + (resQ.removedMarkers || 0),
         mergedParas: res.mergedParas || 0,
-        fixedSpaces: (res.fixedSpaces || 0) + (resQ.fixedSpaces || 0)
+        fixedSpaces: (res.fixedSpaces || 0) + (resQ.fixedSpaces || 0),
+        fixedGarbled: (res.fixedGarbled || 0) + (resQ.fixedGarbled || 0)
       }));
+    }
+
+    if ($("btnPrTidyPassageOnly")) {
+      $("btnPrTidyPassageOnly").addEventListener("click", () => {
+        const box = $("prExcerpt");
+        const raw = (box && box.value) || "";
+        if (!raw.trim()) return App.toast("请先粘贴原文");
+        const res = parseBilingualIeltsText(raw);
+        if (res.changed) {
+          if (box) box.value = res.text;
+          if (res.hasBilingual) {
+            const rawQ = ($("prQuestions") && $("prQuestions").value) || "";
+            scanRawText(res.text, res.translations, res, rawQ, null, null);
+          }
+        }
+        App.toast(formatTidyToast(res, "原文"));
+      });
+    }
+
+    if ($("btnPrTidyQuestionsOnly")) {
+      $("btnPrTidyQuestionsOnly").addEventListener("click", () => {
+        const qBox = $("prQuestions");
+        const rawQ = (qBox && qBox.value) || "";
+        if (!rawQ.trim()) return App.toast("请先粘贴题目");
+        const resQ = parseQuestionsBilingualText(rawQ);
+        if (resQ.changed) {
+          if (qBox) qBox.value = resQ.text;
+          if (resQ.hasBilingual) {
+            const raw = ($("prExcerpt") && $("prExcerpt").value) || "";
+            scanRawText(raw, null, null, resQ.text, resQ.translations, resQ);
+          }
+        }
+        App.toast(formatTidyToast(resQ, "题目"));
+      });
     }
 
     if ($("btnPrTidyRaw")) {
