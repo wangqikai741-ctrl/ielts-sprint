@@ -988,48 +988,26 @@
   }
 
   // ==================== TABS, SMART SCROLL & THEME ====================
-  const NAV_COLLAPSED_KEY = "bandup_nav_collapsed_v1";
-
-  function syncCollapsedNavPill() {
-    const pill = $("btnExpandNavTabs");
-    if (!pill) return;
-    const activeTab = document.querySelector(".nav-tab.active") || document.querySelector(".nav-tab");
-    if (!activeTab) return;
-    const tabKey = activeTab.dataset.tab || "dashboard";
-    pill.dataset.activeTab = tabKey;
-    const icSlot = $("navExpandIc");
-    const fullSlot = $("navExpandFull");
-    const shortSlot = $("navExpandShort");
-    const tabIc = activeTab.querySelector(".tab-ic");
-    const tabFull = activeTab.querySelector(".tab-tx-full");
-    const tabShort = activeTab.querySelector(".tab-tx-short");
-    if (icSlot && tabIc) icSlot.innerHTML = tabIc.innerHTML;
-    if (fullSlot && tabFull) fullSlot.textContent = tabFull.textContent.trim();
-    if (shortSlot && tabShort) shortSlot.textContent = tabShort.textContent.trim();
+  function syncThemeMenuText() {
+    const isDark = document.body.classList.contains("dark");
+    const lbl = $("btnThemeMenuLabel");
+    const st = $("btnThemeMenuState");
+    if (lbl) lbl.textContent = isDark ? "切换浅色外观" : "切换深色外观";
+    if (st) st.textContent = isDark ? "深色" : "浅色";
   }
 
-  function setNavTabsCollapsed(collapsed, persist = true) {
-    const isCollapsed = Boolean(collapsed);
-    document.body.classList.toggle("nav-collapsed", isCollapsed);
-    if (persist) {
-      try { localStorage.setItem(NAV_COLLAPSED_KEY, isCollapsed ? "1" : "0"); } catch (e) { /* ignore */ }
-    }
-    syncCollapsedNavPill();
-    syncStickyTop();
+  function closeTopbarMoreMenu() {
+    const menu = $("topbarMoreMenu");
+    const btn = $("btnTopbarMore");
+    if (menu) menu.classList.add("hidden");
+    if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
   function smartScrollToEl(el, extraGap = 14) {
     if (!el) return;
     const topbar = document.querySelector(".topbar");
-    const navTabs = document.querySelector(".nav-tabs");
     const topbarH = topbar ? topbar.getBoundingClientRect().height : 0;
-    let stickyOffset = topbarH + extraGap;
-    if (navTabs && window.innerWidth > 980 && !document.body.classList.contains("nav-collapsed")) {
-      const navStyle = window.getComputedStyle(navTabs);
-      if (navStyle.position === "sticky" || navStyle.position === "fixed") {
-        stickyOffset += navTabs.offsetHeight;
-      }
-    }
+    const stickyOffset = topbarH + extraGap;
     const targetTop = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - stickyOffset));
     window.scrollTo({ top: targetTop, behavior: "smooth" });
   }
@@ -1047,7 +1025,7 @@
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
         btn.classList.add("active");
         $("tab-" + btn.dataset.tab).classList.add("active");
-        syncCollapsedNavPill();
+        closeTopbarMoreMenu();
         hideHlToolbar();
         closeMobileInspectorSheet();
         if (!wasActive) {
@@ -1056,37 +1034,52 @@
       });
     });
 
-    if ($("btnCollapseNavTabs")) {
-      $("btnCollapseNavTabs").addEventListener("click", () => setNavTabsCollapsed(true, true));
+    if ($("btnBrandHome")) {
+      $("btnBrandHome").addEventListener("click", () => goTab("dashboard"));
     }
-    if ($("btnExpandNavTabs")) {
-      $("btnExpandNavTabs").addEventListener("click", () => setNavTabsCollapsed(false, true));
-    }
-    try {
-      if (localStorage.getItem(NAV_COLLAPSED_KEY) === "1") {
-        document.body.classList.add("nav-collapsed");
-      }
-    } catch (e) { /* ignore */ }
-    syncCollapsedNavPill();
-    syncStickyTop();
 
+    const moreBtn = $("btnTopbarMore");
+    const moreMenu = $("topbarMoreMenu");
+    const moreWrap = $("topbarMoreWrap");
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const willOpen = moreMenu.classList.contains("hidden");
+        moreMenu.classList.toggle("hidden", !willOpen);
+        moreBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+      moreMenu.addEventListener("click", (e) => {
+        if (e.target.closest(".tmm-item")) {
+          closeTopbarMoreMenu();
+        }
+      });
+      document.addEventListener("click", (e) => {
+        if (!moreMenu.classList.contains("hidden") && moreWrap && !moreWrap.contains(e.target)) {
+          closeTopbarMoreMenu();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !moreMenu.classList.contains("hidden")) {
+          closeTopbarMoreMenu();
+        }
+      });
+    }
+
+    document.body.classList.remove("nav-collapsed");
     if (state.dark) document.body.classList.add("dark");
+    syncThemeMenuText();
     $("btnTheme").addEventListener("click", () => {
       state.dark = !state.dark;
       document.body.classList.toggle("dark", state.dark);
+      syncThemeMenuText();
       saveState();
     });
   }
 
-  // Keep sticky panes rock-steady directly below the real header height (zero scroll-hide jank)
+  // Keep sticky panes rock-steady directly below the single-row topbar height
   function syncStickyTop() {
     const topbar = document.querySelector(".topbar");
-    const navTabs = document.querySelector(".nav-tabs");
-    let h = topbar ? topbar.getBoundingClientRect().height : 0;
-    if (navTabs && window.innerWidth > 980 && !document.body.classList.contains("nav-collapsed")) {
-      const pos = getComputedStyle(navTabs).position;
-      if (pos === "sticky" || pos === "fixed") h += navTabs.offsetHeight;
-    }
+    const h = topbar ? topbar.getBoundingClientRect().height : 56;
     document.documentElement.style.setProperty("--sticky-top", `${Math.round(h)}px`);
   }
   document.body.classList.remove("nav-hidden");

@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261209j" />
-  <link rel="stylesheet" href="modules.css?v=20261209j" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261209j" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209j" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209j" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261209j" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209j" />
+  <link rel="stylesheet" href="styles.css?v=20261209k" />
+  <link rel="stylesheet" href="modules.css?v=20261209k" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261209k" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261209k" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261209k" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261209k" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261209k" />
   <script>
     (function () {
       try {
@@ -211,11 +211,11 @@
     </div>
   </div>
 
-  <!-- Top Navigation & Countdown Bar -->
+  <!-- Single-Row Unified Apple Topbar (Desktop) / Compact Topbar + Bottom Tab Bar (iPhone) -->
   <header class="topbar">
     <div class="topbar-inner">
       <div class="topbar-left">
-        <div class="brand">
+        <button type="button" class="brand brand-home-btn" id="btnBrandHome" title="BandUp · IELTS Academic Target 6.0 · 点击返回冲刺总览">
           <span class="brand-badge" aria-hidden="true">
             <svg class="brand-mark-svg" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M 64.00 55.30 L 52.80 74.70 L 75.20 74.70 Z" fill="#0D0F14" fill-opacity="0.1"/>
@@ -226,112 +226,111 @@
               </g>
             </svg>
           </span>
-          <div>
-            <h1 class="brand-title">BandUp</h1>
-            <p class="brand-sub">IELTS Academic · Target 6.0</p>
-          </div>
-        </div>
-        <div class="countdown-pill" id="countdownPill" title="距离目标考试天数">
-          <span class="countdown-label">距考试</span>
+          <h1 class="brand-title">BandUp</h1>
+        </button>
+        <div class="countdown-pill" id="countdownPill" title="距离 2027-01-20 雅思机考剩余天数">
           <strong class="countdown-days" id="daysLeft">--</strong>
           <span class="countdown-label">天</span>
         </div>
-        <button type="button" class="nav-expand-pill" id="btnExpandNavTabs" data-active-tab="dashboard" title="展开导航栏切换页面" aria-label="展开导航栏">
-          <span class="nep-ic" id="navExpandIc" aria-hidden="true"></span>
-          <span class="nep-full" id="navExpandFull">冲刺总览</span>
-          <span class="nep-short" id="navExpandShort">总览</span>
-          <svg class="nep-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </button>
       </div>
 
+      <!-- Center: Main Navigation Tabs (Desktop Unified Segmented Control / iPhone Bottom Tab Bar) -->
+      <nav class="nav-tabs" role="tablist">
+        <div class="nav-tabs-inner">
+          <button class="nav-tab active" data-tab="dashboard" role="tab" title="冲刺总览">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg></span>
+            <span class="tab-tx-full">总览</span><span class="tab-tx-short">总览</span>
+          </button>
+          <button class="nav-tab" data-tab="daily" role="tab" title="每日计划 & 串词精读">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2H12v18H4.5A2.5 2.5 0 0 0 2 22.5v-18z"></path><path d="M22 4.5A2.5 2.5 0 0 0 19.5 2H12v18h7.5a2.5 2.5 0 0 1 2.5 2.5v-18z"></path></svg></span>
+            <span class="tab-tx-full">每日</span><span class="tab-tx-short">每日</span>
+          </button>
+          <button class="nav-tab" data-tab="vocab" role="tab" title="我的生词本">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg></span>
+            <span class="tab-tx-full">生词</span><span class="tab-tx-short">生词</span> <span class="tab-count" id="vocabCountBadge">0</span>
+          </button>
+          <button class="nav-tab" data-tab="practice" role="tab" title="精听 & 精读记录">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg></span>
+            <span class="tab-tx-full">听读</span><span class="tab-tx-short">听读</span> <span class="tab-count" id="practiceCountBadge">0</span>
+          </button>
+          <button class="nav-tab" data-tab="speaking" role="tab" title="口语话题库">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg></span>
+            <span class="tab-tx-full">口语</span><span class="tab-tx-short">口语</span> <span class="tab-count" id="speakingCountBadge">0</span>
+          </button>
+          <button class="nav-tab" data-tab="writing" role="tab" title="写作批改">
+            <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></span>
+            <span class="tab-tx-full">写作</span><span class="tab-tx-short">写作</span> <span class="tab-count" id="writingCountBadge">0</span>
+          </button>
+        </div>
+      </nav>
+
       <div class="topbar-right">
-        <button class="search-trigger" id="btnGlobalSearch" title="全局查词（快捷键 / 或 Ctrl+K）">
+        <button class="search-trigger" id="btnGlobalSearch" title="全局查词 / 同义替换（快捷键 / 或 Ctrl+K）">
           <span class="search-trigger-inner">
             <svg class="sf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>
-            <em class="search-trigger-label">查词 / 同义替换</em>
+            <em class="search-trigger-label">查词</em>
           </span>
           <kbd>/</kbd>
         </button>
+
         <div class="topbar-actions">
-          <button class="btn btn-sm guide-topbar-btn" id="btnOpenGuide" title="58 天每日 6 小时执行手册 & 网站使用指南">
-            <svg class="sf-icon guide-compass-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="9.2"></circle>
-              <g class="guide-compass-needle">
-                <polygon points="16.4 7.6 13.8 13.8 10.2 10.2" fill="currentColor" stroke="currentColor" stroke-width="1.1"></polygon>
-                <polygon points="7.6 16.4 10.2 10.2 13.8 13.8" fill="none" stroke="currentColor" stroke-width="1.35" opacity="0.62"></polygon>
-                <circle cx="12" cy="12" r="1" fill="#ffffff" stroke="none"></circle>
-              </g>
-            </svg>
-            <span class="btn-label-desktop">指南</span>
-          </button>
           <button class="btn btn-sm checklist-topbar-btn" id="btnOpenChecklist" title="打开今日完成清单（完成对应任务自动打勾）">
             <svg class="sf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
-            <span class="btn-label-desktop">今日清单</span>
             <span class="cl-top-count" id="topbarChecklistCount">0/4</span>
           </button>
-          <button class="btn btn-outline btn-sm" id="btnTopAnalyzer" title="导入剑桥真题原文，智能匹配已背词与未记录生词">
-            <svg class="sf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"></path></svg>
-            <span class="btn-label-desktop">真题雷达</span>
-          </button>
-          <button class="btn btn-ghost btn-sm" id="btnImportDaily" title="导入AI每日生成的词文和计划">
-            <svg class="sf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
-            <span class="btn-label-desktop">导入</span>
-          </button>
+
           <button class="btn btn-ghost btn-sm cloud-topbar-btn" id="btnBackup" title="云端同步、在线设备与本地备份">
             <span class="cloud-icon-wrap">
               <svg class="sf-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>
               <span class="cloud-dot" id="cloudSyncDot" aria-hidden="true"></span>
             </span>
-            <span class="btn-label-desktop">云端</span>
             <span class="cloud-dev-badge hidden" id="cloudDeviceBadge">1/4</span>
           </button>
-          <button class="btn btn-ghost btn-sm icon-btn-circle" id="btnLockApp" title="立即锁定 BandUp" aria-label="Lock">
-            <svg class="sf-icon sf-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"></rect><path class="lock-shackle" d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
-          </button>
-          <button class="btn btn-ghost btn-sm icon-btn-circle" id="btnTheme" title="切换深浅色外观" aria-label="Theme">
-            <span class="theme-icon-wrap">
-              <svg class="sf-icon sf-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2v2.2M12 19.8V22M4.93 4.93l1.55 1.55M17.52 17.52l1.55 1.55M2 12h2.2M19.8 12H22M4.93 19.07l1.55-1.55M17.52 6.48l1.55-1.55"></path></svg>
-              <svg class="sf-icon sf-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-            </span>
-          </button>
+
+          <!-- Clean Overflow Tools Popover (Radar / Guide / Import / Appearance / Lock) -->
+          <div class="topbar-more-wrap" id="topbarMoreWrap">
+            <button type="button" class="btn btn-ghost btn-sm icon-btn-circle topbar-more-btn" id="btnTopbarMore" aria-haspopup="menu" aria-expanded="false" title="更多工具（真题雷达、指南、导入、外观、锁定）" aria-label="更多工具">
+              <svg class="sf-icon" viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.65"></circle><circle cx="12" cy="12" r="1.65"></circle><circle cx="18.5" cy="12" r="1.65"></circle></svg>
+            </button>
+
+            <div class="topbar-more-menu hidden" id="topbarMoreMenu" role="menu">
+              <button type="button" class="tmm-item" id="btnTopAnalyzer" role="menuitem">
+                <span class="tmm-ic is-violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"></path></svg></span>
+                <span class="tmm-tx">真题雷达</span>
+                <span class="tmm-sub">扫词溯源</span>
+              </button>
+              <button type="button" class="tmm-item" id="btnOpenGuide" role="menuitem">
+                <span class="tmm-ic is-crimson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"></circle><polygon points="16.4 7.6 13.8 13.8 10.2 10.2" fill="currentColor" stroke="currentColor" stroke-width="1.1"></polygon><polygon points="7.6 16.4 10.2 10.2 13.8 13.8" fill="none" stroke="currentColor" stroke-width="1.35" opacity="0.62"></polygon></svg></span>
+                <span class="tmm-tx">执行指南</span>
+                <span class="tmm-sub">58 天手册</span>
+              </button>
+              <button type="button" class="tmm-item" id="btnImportDaily" role="menuitem">
+                <span class="tmm-ic is-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg></span>
+                <span class="tmm-tx">导入词文</span>
+                <span class="tmm-sub">JSON</span>
+              </button>
+              <div class="tmm-div" role="separator"></div>
+              <button type="button" class="tmm-item" id="btnTheme" role="menuitem">
+                <span class="tmm-ic is-amber">
+                  <span class="theme-icon-wrap">
+                    <svg class="sf-icon sf-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"></circle><path d="M12 2v2.2M12 19.8V22M4.93 4.93l1.55 1.55M17.52 17.52l1.55 1.55M2 12h2.2M19.8 12H22M4.93 19.07l1.55-1.55M17.52 6.48l1.55-1.55"></path></svg>
+                    <svg class="sf-icon sf-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                  </span>
+                </span>
+                <span class="tmm-tx" id="btnThemeMenuLabel">切换深色外观</span>
+                <span class="tmm-sub" id="btnThemeMenuState">浅色</span>
+              </button>
+              <button type="button" class="tmm-item is-danger-hover" id="btnLockApp" role="menuitem">
+                <span class="tmm-ic is-muted"><svg class="sf-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"></rect><path class="lock-shackle" d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg></span>
+                <span class="tmm-tx">锁定 BandUp</span>
+                <span class="tmm-sub">隐私保护</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   </header>
-
-  <!-- Main Navigation Tabs (Desktop Segmented Control / iPhone Bottom Tab Bar) -->
-  <nav class="nav-tabs" role="tablist">
-    <div class="nav-tabs-inner">
-      <button class="nav-tab active" data-tab="dashboard" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg></span>
-        <span class="tab-tx-full">冲刺总览</span><span class="tab-tx-short">总览</span>
-      </button>
-      <button class="nav-tab" data-tab="daily" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2H12v18H4.5A2.5 2.5 0 0 0 2 22.5v-18z"></path><path d="M22 4.5A2.5 2.5 0 0 0 19.5 2H12v18h7.5a2.5 2.5 0 0 1 2.5 2.5v-18z"></path></svg></span>
-        <span class="tab-tx-full">每日计划 & 串词精读</span><span class="tab-tx-short">每日</span>
-      </button>
-      <button class="nav-tab" data-tab="vocab" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg></span>
-        <span class="tab-tx-full">我的生词本</span><span class="tab-tx-short">生词</span> <span class="tab-count" id="vocabCountBadge">0</span>
-      </button>
-      <button class="nav-tab" data-tab="practice" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"></path><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path></svg></span>
-        <span class="tab-tx-full">精听 & 精读记录</span><span class="tab-tx-short">听读</span> <span class="tab-count" id="practiceCountBadge">0</span>
-      </button>
-      <button class="nav-tab" data-tab="speaking" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg></span>
-        <span class="tab-tx-full">口语话题库</span><span class="tab-tx-short">口语</span> <span class="tab-count" id="speakingCountBadge">0</span>
-      </button>
-      <button class="nav-tab" data-tab="writing" role="tab">
-        <span class="tab-ic"><svg class="sf-tab-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg></span>
-        <span class="tab-tx-full">写作批改</span><span class="tab-tx-short">写作</span> <span class="tab-count" id="writingCountBadge">0</span>
-      </button>
-      <i class="nav-collapse-div" aria-hidden="true"></i>
-      <button type="button" class="nav-collapse-btn" id="btnCollapseNavTabs" title="收起导航栏，扩大阅读视野" aria-label="收起导航栏">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
-      </button>
-    </div>
-  </nav>
 
   <!-- Floating Apple / Claude Minimalist Highlight Toolbar -->
   <div class="hl-toolbar hidden" id="hlToolbar" role="toolbar">
@@ -1899,8 +1898,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261209j"></script>
-  <script src="app.js?v=20261209j"></script>
-  <script src="modules.js?v=20261209j"></script>
+  <script src="data.js?v=20261209k"></script>
+  <script src="app.js?v=20261209k"></script>
+  <script src="modules.js?v=20261209k"></script>
 </body>
 </html>
