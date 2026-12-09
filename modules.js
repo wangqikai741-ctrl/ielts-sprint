@@ -4154,6 +4154,8 @@
     azSelectedToken = clean;
     azLiveLookup = null;
     switchSidePane("az", "detail");
+    const azScroll = $("azInspector") && $("azInspector").querySelector(".az-insp-scroll");
+    if (azScroll) azScroll.scrollTop = 0;
     const low = clean.toLowerCase();
     const { coreMap, vocabMap } = buildWordIndex();
     const match = guessBaseWord(low, coreMap, vocabMap);
@@ -4694,12 +4696,34 @@
       }
     }
 
+    function ensureReaderInView(force = false) {
+      if (!readerStage || readerStage.classList.contains("hidden") || window.innerWidth <= 960) return;
+      const topbar = document.querySelector(".topbar");
+      const navTabs = document.querySelector(".nav-tabs");
+      let stickyBottom = topbar ? topbar.getBoundingClientRect().height : 0;
+      if (navTabs && window.innerWidth > 980) {
+        const navStyle = window.getComputedStyle(navTabs);
+        if (navStyle.position === "sticky" || navStyle.position === "fixed") {
+          stickyBottom += navTabs.offsetHeight;
+        }
+      }
+      const rect = readerStage.getBoundingClientRect();
+      if (force || rect.top < stickyBottom + 4 || rect.bottom > window.innerHeight + 60) {
+        if (App && typeof App.scrollToEl === "function") {
+          App.scrollToEl(readerStage, 10);
+        }
+      }
+    }
+
     function inspectInlineWord(rawWord, context = null) {
       const clean = (rawWord || "").trim();
       if (!clean) return;
       prSelectedToken = clean;
       prLiveLookup = null;
       switchSidePane("pr", "detail");
+      const scrollArea = $("prDetailPane") && $("prDetailPane").querySelector(".az-insp-scroll");
+      if (scrollArea) scrollArea.scrollTop = 0;
+      ensureReaderInView(false);
       const low = clean.toLowerCase();
       const { coreMap, vocabMap } = buildWordIndex();
       const match = guessBaseWord(low, coreMap, vocabMap);
@@ -4879,6 +4903,7 @@
       updateTransBtn();
       renderArticleHtml();
       switchSidePane("pr", "list");
+      requestAnimationFrame(() => ensureReaderInView(true));
       return true;
     }
 

@@ -1119,6 +1119,7 @@ body.dark .az-b-vocab { color: #fbbf24; }
   padding: 16px 20px;
   height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   font-family: var(--font-ielts-exam);
   font-size: 15.5px;
   line-height: 1.85;
@@ -1242,6 +1243,7 @@ body.dark .az-pane-btn.active {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1532,6 +1534,7 @@ body.dark .az-side-tabs .pill.active {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -7284,6 +7287,7 @@ body.dark .pr-view-btn.active {
   min-height: 0;
   height: auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .pr-reader-questions {
   padding: 16px 22px;
@@ -7519,7 +7523,7 @@ body.dark .pr-ans-pill.is-err {
   display: grid;
   grid-template-columns: minmax(0, 1.56fr) minmax(340px, 1.04fr);
   gap: 0;
-  height: clamp(540px, calc(100vh - 200px), 700px);
+  height: clamp(460px, calc(100vh - 205px), 660px);
   align-items: stretch;
 }
 .pr-reader-article {
