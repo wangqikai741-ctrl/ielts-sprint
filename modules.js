@@ -4181,6 +4181,7 @@
 
   let azLiveLookup = null;
   let azLookupSeq = 0;
+  let azSelectedContext = null;
 
   function findTokenContextInContainer(container, wordAttr, targetWord) {
     if (!container || !targetWord) return { sentenceEn: "", sentenceZh: "", surfaceWord: targetWord };
@@ -4297,7 +4298,22 @@
     const { coreMap, vocabMap } = buildWordIndex();
     const match = guessBaseWord(low, coreMap, vocabMap);
     const baseWord = match ? match.data.word : clean;
-    const ctx = context || findTokenContextInContainer($("azArticleWrap") || $("azArticleView"), "data-az-word", baseWord);
+    let ctx = context;
+    if (!ctx) {
+      const azWrap = $("azArticleWrap") || $("azArticleView");
+      ctx = findTokenContextInContainer(azWrap, "data-az-word", baseWord);
+      const activeTok = azWrap && azWrap.querySelector(".az-tok.active");
+      const azQView = $("azQuestionsView");
+      const azPView = $("azArticleView");
+      if (activeTok && azQView && azQView.contains(activeTok) && azViewMode === "passage") {
+        azViewMode = setDualViewMode("az", "both", azParagraphs.length > 0, azQuestionParas.length > 0);
+        try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+      } else if (activeTok && azPView && azPView.contains(activeTok) && azViewMode === "questions") {
+        azViewMode = setDualViewMode("az", "both", azParagraphs.length > 0, azQuestionParas.length > 0);
+        try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+      }
+    }
+    azSelectedContext = ctx;
 
     $("azInspWord").textContent = baseWord;
     $("btnAzSpeak").disabled = false;
@@ -4338,6 +4354,9 @@
       $("azInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（自动查词中…）</span>`;
       $("azInspDict").innerHTML = `<div class="az-live-box" id="azLiveBox"><span class="muted">正在拉取音标、原词典释义与同义词…</span></div>${occHtml}${dictLinks}`;
       $("azAddMeaning").value = "";
+      if ($("azAddCat")) {
+        $("azAddCat").value = ($("azTypeSelect") && $("azTypeSelect").value === "listening") ? "听力拼写" : "阅读同义";
+      }
       $("btnAzAddVocab").textContent = "加入生词本";
     }
 
@@ -4404,9 +4423,19 @@
       explicitType
     );
     syncAzTypeUi(resolvedType);
-    if ($("azQuestionsText")) $("azQuestionsText").value = questionsText || "";
     if (text || questionsText) {
-      $("azRawText").value = text || "";
+      azSelectedToken = "";
+      azSelectedContext = null;
+      azTranslations = null;
+      azSentencePairs = [];
+      azQuestionTrans = null;
+      azQuestionPairs = [];
+      if ($("azInspCtx")) {
+        $("azInspCtx").classList.add("hidden");
+        $("azInspCtx").innerHTML = "";
+      }
+      if ($("azRawText")) $("azRawText").value = text || "";
+      if ($("azQuestionsText")) $("azQuestionsText").value = questionsText || "";
       azViewMode = text && questionsText ? "both" : (questionsText ? "questions" : "passage");
       runPassageAnalyzer(true);
     }
@@ -4543,9 +4572,27 @@
     $("btnRunAnalyzer").addEventListener("click", () => runPassageAnalyzer(true));
 
     $("btnSaveAzToPractice").addEventListener("click", () => {
-      const raw = ($("azRawText").value || "").trim();
-      const rawQ = ($("azQuestionsText") && $("azQuestionsText").value || "").trim();
+      let raw = ($("azRawText").value || "").trim();
+      let rawQ = ($("azQuestionsText") && $("azQuestionsText").value || "").trim();
       if (!raw && !rawQ) return App.toast("请先粘贴原文或题目");
+      let savedAzTrans = Array.isArray(azTranslations) && azTranslations.length ? [...azTranslations] : null;
+      let savedAzQTrans = Array.isArray(azQuestionTrans) && azQuestionTrans.length ? [...azQuestionTrans] : null;
+      if (!savedAzTrans && raw) {
+        const pAuto = parseBilingualIeltsText(raw);
+        if (pAuto.hasBilingual) {
+          raw = pAuto.text;
+          savedAzTrans = pAuto.translations;
+          if ($("azRawText")) $("azRawText").value = raw;
+        }
+      }
+      if (!savedAzQTrans && rawQ) {
+        const qAuto = parseQuestionsBilingualText(rawQ);
+        if (qAuto.hasBilingual) {
+          rawQ = qAuto.text;
+          savedAzQTrans = qAuto.translations;
+          if ($("azQuestionsText")) $("azQuestionsText").value = rawQ;
+        }
+      }
       const rawTitle = ($("azTitleInput").value || "").trim();
       const selectedType = ($("azTypeSelect") && $("azTypeSelect").value) || "";
       const type = azUserPickedType && (selectedType === "listening" || selectedType === "reading")
@@ -4583,11 +4630,11 @@
         return cleaned ? `${cleaned}\n${radarNote}` : radarNote;
       };
 
-      const defaultTotal = isListen ? (/part\s*1\s*[-–—到至&]\s*4|整套/i.test(title) ? 40 : 20) : 13;
+      const defaultTotal = isListen
+        ? (/part\s*1\s*[-–—到至&]\s*4|整套/i.test(title) ? 40 : (/part\s*\d\s*[&+和与]\s*part\s*\d/i.test(title) ? 20 : 10))
+        : 13;
       let updatedExisting = false;
 
-      const savedAzTrans = Array.isArray(azTranslations) && azTranslations.length ? [...azTranslations] : null;
-      const savedAzQTrans = Array.isArray(azQuestionTrans) && azQuestionTrans.length ? [...azQuestionTrans] : null;
       if (existing) {
         existing.type = type;
         existing.source = title;
@@ -4690,8 +4737,8 @@
         note: noteParts.join(" · "),
         autoEnrich: !meaning
       });
-      runPassageAnalyzer();
-      inspectAzWord(azSelectedToken);
+      runPassageAnalyzer(false);
+      inspectAzWord(azSelectedToken, azSelectedContext);
     });
 
     // Listen to "词频雷达" button inside existing practice records list
@@ -4723,6 +4770,10 @@
     let prQuestionParas = [];
     let prQuestionTrans = null;
     let prQuestionPairs = [];
+    let lastScannedPassageRaw = "";
+    let lastScannedQuestionRaw = "";
+    let stashedPassage = null;
+    let stashedQuestion = null;
     let prViewMode = "passage";
     let prShowTrans = false;
     let prListTab = "new";
@@ -4956,6 +5007,9 @@
         if ($("prInspStatus")) $("prInspStatus").innerHTML = `<span class="az-badge az-b-new"><i class="az-dot is-new"></i> 未记录新词（自动查词中…）</span>`;
         if ($("prInspDict")) $("prInspDict").innerHTML = `<div class="az-live-box" id="prLiveBox"><span class="muted">正在拉取音标、原词典释义与同义词…</span></div>${dictLinks}`;
         if ($("prAddMeaning")) $("prAddMeaning").value = "";
+        if ($("prAddCat")) {
+          $("prAddCat").value = ($("prType") && $("prType").value === "reading") ? "阅读同义" : "听力拼写";
+        }
         if ($("btnPrAddVocab")) $("btnPrAddVocab").textContent = "加入生词本";
       }
 
@@ -5012,53 +5066,74 @@
 
       let bilingualCount = 0;
       if (raw) {
-        const parsed = preParsed || parseBilingualIeltsText(raw);
-        if (!savedTranslations && parsed.hasBilingual) {
+        const useStashedP = !preParsed && !savedTranslations && stashedPassage && stashedPassage.text === raw;
+        const preservePrevP = !preParsed && !savedTranslations && !useStashedP && raw === lastScannedPassageRaw && Array.isArray(prTranslations) && prTranslations.length;
+        const parsed = useStashedP ? stashedPassage : (preParsed || parseBilingualIeltsText(raw));
+        if (useStashedP || (!savedTranslations && !preservePrevP && parsed.hasBilingual)) {
           prParagraphs = parsed.paragraphs;
           prTranslations = parsed.translations;
           prSentencePairs = parsed.sentencePairs;
-          bilingualCount += parsed.sentencePairs.length;
+          if (!useStashedP) bilingualCount += parsed.sentencePairs.length;
           if ($("prExcerpt")) $("prExcerpt").value = parsed.text;
+          lastScannedPassageRaw = parsed.text;
+          stashedPassage = null;
         } else if (preParsed) {
           prParagraphs = preParsed.paragraphs;
           prTranslations = preParsed.translations || (Array.isArray(savedTranslations) && savedTranslations.length === preParsed.paragraphs.length ? [...savedTranslations] : null);
           prSentencePairs = preParsed.sentencePairs || [];
+          lastScannedPassageRaw = raw;
+        } else if (preservePrevP) {
+          // Keep existing paragraphs, translations, and sentencePairs intact when only the other box changed
+          lastScannedPassageRaw = raw;
         } else {
           prParagraphs = raw.split(/\n+/).map((p) => p.trim()).filter(Boolean);
           prTranslations = Array.isArray(savedTranslations) && savedTranslations.length === prParagraphs.length
             ? [...savedTranslations]
             : null;
           prSentencePairs = [];
+          lastScannedPassageRaw = raw;
         }
       } else {
         prParagraphs = [];
         prTranslations = null;
         prSentencePairs = [];
+        lastScannedPassageRaw = "";
+        stashedPassage = null;
       }
 
       if (rawQ) {
-        const parsedQ = preParsedQ || parseQuestionsBilingualText(rawQ);
-        if (!savedQTrans && parsedQ.hasBilingual) {
+        const useStashedQ = !preParsedQ && !savedQTrans && stashedQuestion && stashedQuestion.text === rawQ;
+        const preservePrevQ = !preParsedQ && !savedQTrans && !useStashedQ && rawQ === lastScannedQuestionRaw && Array.isArray(prQuestionTrans) && prQuestionTrans.length;
+        const parsedQ = useStashedQ ? stashedQuestion : (preParsedQ || parseQuestionsBilingualText(rawQ));
+        if (useStashedQ || (!savedQTrans && !preservePrevQ && parsedQ.hasBilingual)) {
           prQuestionParas = parsedQ.paragraphs;
           prQuestionTrans = parsedQ.translations;
           prQuestionPairs = parsedQ.sentencePairs;
-          bilingualCount += parsedQ.sentencePairs.length;
+          if (!useStashedQ) bilingualCount += parsedQ.sentencePairs.length;
           if ($("prQuestions")) $("prQuestions").value = parsedQ.text;
+          lastScannedQuestionRaw = parsedQ.text;
+          stashedQuestion = null;
         } else if (preParsedQ) {
           prQuestionParas = preParsedQ.paragraphs;
           prQuestionTrans = preParsedQ.translations || (Array.isArray(savedQTrans) && savedQTrans.length === preParsedQ.paragraphs.length ? [...savedQTrans] : null);
           prQuestionPairs = preParsedQ.sentencePairs || [];
+          lastScannedQuestionRaw = rawQ;
+        } else if (preservePrevQ) {
+          lastScannedQuestionRaw = rawQ;
         } else {
           prQuestionParas = rawQ.split(/\n+/).map((p) => p.trim()).filter(Boolean);
           prQuestionTrans = Array.isArray(savedQTrans) && savedQTrans.length === prQuestionParas.length
             ? [...savedQTrans]
             : null;
           prQuestionPairs = [];
+          lastScannedQuestionRaw = rawQ;
         }
       } else {
         prQuestionParas = [];
         prQuestionTrans = null;
         prQuestionPairs = [];
+        lastScannedQuestionRaw = "";
+        stashedQuestion = null;
       }
 
       if (bilingualCount > 0 && !preParsed && !preParsedQ) {
@@ -5091,6 +5166,10 @@
       prQuestionParas = [];
       prQuestionTrans = null;
       prQuestionPairs = [];
+      lastScannedPassageRaw = "";
+      lastScannedQuestionRaw = "";
+      stashedPassage = null;
+      stashedQuestion = null;
       prViewMode = "passage";
       prShowTrans = false;
       prSelectedToken = "";
@@ -5139,7 +5218,9 @@
       if (anyChanged) {
         if (res.changed && box) box.value = res.text;
         if (resQ.changed && qBox) qBox.value = resQ.text;
-        if (anyBilingual || rescanInReader) {
+        if (res.hasBilingual) stashedPassage = res;
+        if (resQ.hasBilingual) stashedQuestion = resQ;
+        if (rescanInReader) {
           scanRawText(
             res.text || raw,
             res.translations,
@@ -5150,6 +5231,7 @@
           );
         }
       }
+      const extraHint = !rescanInReader && anyBilingual ? "（译文已暂存，点下方扫描即可对照查看）" : "";
       App.toast(formatTidyToast({
         changed: anyChanged,
         hasBilingual: anyBilingual,
@@ -5158,7 +5240,7 @@
         mergedParas: res.mergedParas || 0,
         fixedSpaces: (res.fixedSpaces || 0) + (resQ.fixedSpaces || 0),
         fixedGarbled: (res.fixedGarbled || 0) + (resQ.fixedGarbled || 0)
-      }));
+      }) + extraHint);
     }
 
     if ($("btnPrTidyPassageOnly")) {
@@ -5169,12 +5251,9 @@
         const res = parseBilingualIeltsText(raw);
         if (res.changed) {
           if (box) box.value = res.text;
-          if (res.hasBilingual) {
-            const rawQ = ($("prQuestions") && $("prQuestions").value) || "";
-            scanRawText(res.text, res.translations, res, rawQ, null, null);
-          }
+          if (res.hasBilingual) stashedPassage = res;
         }
-        App.toast(formatTidyToast(res, "原文"));
+        App.toast(formatTidyToast(res, "原文") + (res.hasBilingual ? "（译文已暂存，点下方扫描查看）" : ""));
       });
     }
 
@@ -5186,12 +5265,9 @@
         const resQ = parseQuestionsBilingualText(rawQ);
         if (resQ.changed) {
           if (qBox) qBox.value = resQ.text;
-          if (resQ.hasBilingual) {
-            const raw = ($("prExcerpt") && $("prExcerpt").value) || "";
-            scanRawText(raw, null, null, resQ.text, resQ.translations, resQ);
-          }
+          if (resQ.hasBilingual) stashedQuestion = resQ;
         }
-        App.toast(formatTidyToast(resQ, "题目"));
+        App.toast(formatTidyToast(resQ, "题目") + (resQ.hasBilingual ? "（译文已暂存，点下方扫描查看）" : ""));
       });
     }
 
@@ -5347,8 +5423,8 @@
       reset: resetInlineReader,
       cleanText: parseBilingualIeltsText,
       cleanQuestions: parseQuestionsBilingualText,
-      getTranslations: () => (Array.isArray(prTranslations) && prTranslations.length ? prTranslations : null),
-      getQuestionTranslations: () => (Array.isArray(prQuestionTrans) && prQuestionTrans.length ? prQuestionTrans : null),
+      getTranslations: () => (Array.isArray(prTranslations) && prTranslations.length ? prTranslations : (stashedPassage && stashedPassage.translations ? stashedPassage.translations : null)),
+      getQuestionTranslations: () => (Array.isArray(prQuestionTrans) && prQuestionTrans.length ? prQuestionTrans : (stashedQuestion && stashedQuestion.translations ? stashedQuestion.translations : null)),
       refreshWordIndex: () => { if (prParagraphs.length || prQuestionParas.length) renderArticleHtml(); }
     };
   }

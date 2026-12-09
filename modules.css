@@ -7353,9 +7353,16 @@ body.dark .pr-view-btn.active {
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--text-muted);
-  background: inherit;
+  background: #ffffff;
   border-bottom: 1px solid var(--border);
   z-index: 2;
+}
+body.dark .pr-pane-subhead {
+  background: #171a24;
+}
+.pr-reader-left-wrap[data-view="both"] .pr-reader-questions .pr-pane-subhead,
+.az-article-wrap[data-view="both"] .analyzer-questions .pr-pane-subhead {
+  background: var(--surface-alt);
 }
 .az-article-wrap .pr-pane-subhead {
   margin: -16px -20px 12px;

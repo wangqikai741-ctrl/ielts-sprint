@@ -2059,8 +2059,8 @@
       if ($("practiceFormTitle")) $("practiceFormTitle").textContent = isListen ? "单篇听力训练工作台" : "单篇阅读训练工作台";
       if ($("practiceFormSub")) {
         $("practiceFormSub").textContent = isListen
-          ? "一篇一篇来：填首做成绩 → 贴原文扫生词并翻译 → 有错题再随手记两行 → 存档完成。"
-          : "一篇一篇来：填首做成绩 → 贴文章扫生词并翻译 → 有错题再随手记两行 → 存档完成。";
+          ? "一篇一篇来：填首做成绩 → 贴原文/题目扫生词查意译 → 核对答案写同义替换 → 存档完成。"
+          : "一篇一篇来：填首做成绩 → 贴文章/题目扫生词查意译 → 核对答案写同义替换 → 存档完成。";
       }
       if ($("btnSavePractice")) $("btnSavePractice").textContent = "完成本篇并存档";
     }
@@ -3753,10 +3753,26 @@
       if (!source) return showToast("请填写篇目名称（如：剑10 Test 1 Part 1）");
 
       const editId = $("prEditId").value;
-      const savedTrans = window.IELTSPracticeReader ? window.IELTSPracticeReader.getTranslations() : null;
-      const savedQTrans = window.IELTSPracticeReader && window.IELTSPracticeReader.getQuestionTranslations
+      let savedTrans = window.IELTSPracticeReader ? window.IELTSPracticeReader.getTranslations() : null;
+      let savedQTrans = window.IELTSPracticeReader && window.IELTSPracticeReader.getQuestionTranslations
         ? window.IELTSPracticeReader.getQuestionTranslations()
         : null;
+      let excerptVal = $("prExcerpt").value.trim();
+      let questionsVal = ($("prQuestions") && $("prQuestions").value.trim()) || "";
+      if (!savedTrans && excerptVal && window.IELTSPracticeReader && window.IELTSPracticeReader.cleanText) {
+        const pAuto = window.IELTSPracticeReader.cleanText(excerptVal);
+        if (pAuto && pAuto.hasBilingual) {
+          excerptVal = pAuto.text;
+          savedTrans = pAuto.translations;
+        }
+      }
+      if (!savedQTrans && questionsVal && window.IELTSPracticeReader && window.IELTSPracticeReader.cleanQuestions) {
+        const qAuto = window.IELTSPracticeReader.cleanQuestions(questionsVal);
+        if (qAuto && qAuto.hasBilingual) {
+          questionsVal = qAuto.text;
+          savedQTrans = qAuto.translations;
+        }
+      }
       const payload = {
         id: editId || "pr-" + Date.now(),
         type: currentPracticeMode,
@@ -3767,8 +3783,8 @@
         minutes: $("prMinutes").value,
         synonyms: $("prSynonyms").value.trim(),
         notes: $("prNotes").value.trim(),
-        excerpt: $("prExcerpt").value.trim(),
-        questions: ($("prQuestions") && $("prQuestions").value.trim()) || "",
+        excerpt: excerptVal,
+        questions: questionsVal,
         myAnswers: ($("prMyAnswers") && $("prMyAnswers").value.trim()) || "",
         stdAnswers: ($("prStdAnswers") && $("prStdAnswers").value.trim()) || ""
       };
