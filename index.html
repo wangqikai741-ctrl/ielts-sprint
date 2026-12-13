@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261213a" />
-  <link rel="stylesheet" href="modules.css?v=20261213a" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261213a" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261213a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261213a" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261213a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261213a" />
+  <link rel="stylesheet" href="styles.css?v=20261213b" />
+  <link rel="stylesheet" href="modules.css?v=20261213b" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261213b" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261213b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261213b" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261213b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261213b" />
   <script>
     (function () {
       try {
@@ -99,7 +99,7 @@
         <h1 class="launch-greeting"><span id="launchGreetingWord"></span>, <span class="launch-name-accent">Kai</span></h1>
         <script>(function(){var h=new Date().getHours();var g=h<5?"Still up":h<12?"Good morning":h<18?"Good afternoon":"Good evening";var el=document.getElementById("launchGreetingWord");if(el)el.textContent=g;})();</script>
       </div>
-      <p class="launch-theme-line" id="launchThemeLine">Day 1 · 校园报到与租房生活 · 距机考 57 天</p>
+      <p class="launch-theme-line" id="launchThemeLine">Day 1 · 校园报到与租房生活 · 正式冲刺开跑</p>
 
       <!-- Signature Glass Launch Pod (Claude / Gemini Command Surface) -->
       <div class="launch-pod" id="launchPod">
@@ -302,7 +302,7 @@
               <button type="button" class="tmm-item" id="btnOpenGuide" role="menuitem">
                 <span class="tmm-ic is-crimson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"></circle><polygon points="16.4 7.6 13.8 13.8 10.2 10.2" fill="currentColor" stroke="currentColor" stroke-width="1.1"></polygon><polygon points="7.6 16.4 10.2 10.2 13.8 13.8" fill="none" stroke="currentColor" stroke-width="1.35" opacity="0.62"></polygon></svg></span>
                 <span class="tmm-tx">执行指南</span>
-                <span class="tmm-sub">58 天手册</span>
+                <span class="tmm-sub" id="guideMenuSub">冲刺手册</span>
               </button>
               <button type="button" class="tmm-item" id="btnImportDaily" role="menuitem">
                 <span class="tmm-ic is-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg></span>
@@ -1450,7 +1450,7 @@
     <div class="modal-dialog guide-dialog">
       <div class="guide-header">
         <div class="guide-head-left">
-          <span class="guide-eyebrow">BANDUP PLAYBOOK · 58 DAYS TO 6.0</span>
+          <span class="guide-eyebrow" id="guideEyebrow">BANDUP PLAYBOOK · SPRINT TO 6.0</span>
           <h3 class="guide-title">每日执行流程与使用指南</h3>
         </div>
         <button class="cloud-close-btn modal-close" aria-label="关闭">
@@ -1463,7 +1463,7 @@
           <button class="guide-seg-btn active" data-guide-tab="flow" role="tab">每日 6 小时流</button>
           <button class="guide-seg-btn" data-guide-tab="modules" role="tab">网站模块图解</button>
           <button class="guide-seg-btn" data-guide-tab="loop" role="tab">工具协作闭环</button>
-          <button class="guide-seg-btn" data-guide-tab="roadmap" role="tab">58 天三阶段</button>
+          <button class="guide-seg-btn" data-guide-tab="roadmap" id="guideRoadmapTabBtn" role="tab">三阶段冲刺</button>
         </div>
       </div>
 
@@ -1696,10 +1696,10 @@
             <div class="gv-card">
               <div class="gv-label">7 列日历（进度不可跳过）</div>
               <div class="gv-cal-demo" aria-hidden="true">
-                <div class="gv-c is-miss"><span>23</span></div>
-                <div class="gv-c is-today"><span>24</span><em>D1</em></div>
-                <div class="gv-c is-done"><span>25</span><em>D2</em></div>
-                <div class="gv-c is-exam"><span>20</span><em>考</em></div>
+                <div class="gv-c is-miss"><span>13</span></div>
+                <div class="gv-c is-today"><span>14</span><em>D1</em></div>
+                <div class="gv-c is-done"><span>15</span><em>D2</em></div>
+                <div class="gv-c is-exam"><span>23</span><em>考</em></div>
               </div>
               <ul class="gv-list">
                 <li>前一天没做不跳过，今天自动顺延接续 <b>D1</b></li>
@@ -1781,11 +1781,11 @@
           </div>
         </div>
 
-        <!-- Panel 4: 58-Day Roadmap -->
+        <!-- Panel 4: Dynamic Sprint Roadmap -->
         <div class="guide-panel" data-guide-panel="roadmap">
           <div class="guide-score-card">
             <div class="guide-timebar-top">
-              <span class="guide-kicker">提分目标拆解（2026-08 裸考 5.0 → 2027-01-20 目标 6.0）</span>
+              <span class="guide-kicker" id="guideScoreKicker">提分目标拆解（2026-08 裸考 5.0 → 目标 6.0）</span>
               <span class="guide-mono-stat">总分 5.0 → 6.0</span>
             </div>
             <div class="gs-bars">
@@ -1812,30 +1812,30 @@
             </div>
           </div>
 
-          <div class="guide-phases-3">
+          <div class="guide-phases-3" id="guidePhasesMount">
             <div class="gp-card is-current">
               <div class="gp-top">
                 <span class="gp-tag">阶段一 · 当前</span>
-                <span class="gp-date">11/23 – 12/10</span>
+                <span class="gp-date">12/13 – 12/26</span>
               </div>
-              <h4>Day 1 – 18 · 夯实基础与题型</h4>
-              <p>听力死磕剑 10–13 Part 1 & 2（冲 18–21 题）；阅读攻 Passage 1 & 2 同义替换；口语刷 Part 1 高频题；写作每周 1 大 1 小保手感。</p>
+              <h4>Day 1 – 14 · 夯实保分基石</h4>
+              <p>听力死磕剑 10–13 Part 1 & 2 单篇精听（冲 8–9/10）；阅读攻 Passage 1 & 2 同义替换；口语刷 Part 1 高频题；写作每周 1 大 1 小保手感。</p>
             </div>
             <div class="gp-card">
               <div class="gp-top">
                 <span class="gp-tag">阶段二</span>
-                <span class="gp-date">12/11 – 01/03</span>
+                <span class="gp-date">12/27 – 01/11</span>
               </div>
-              <h4>Day 19 – 42 · 套题限时与串题</h4>
-              <p>剑 14–16 整套限时；听力突破 Part 3/4；阅读严格 60 分钟/套；口语搭建 6–8 个 Part 2 万能串题素材 + Part 3 拓展。</p>
+              <h4>Day 15 – 30 · 整套限时与串题</h4>
+              <p>剑 14–16 整套限时；听力重点攻 Part 3/4；阅读严格 60 分钟/套；口语搭建 6–8 个 Part 2 万能串题素材 + Part 3 逻辑拓展。</p>
             </div>
             <div class="gp-card">
               <div class="gp-top">
                 <span class="gp-tag">阶段三</span>
-                <span class="gp-date">01/04 – 01/19</span>
+                <span class="gp-date">01/12 – 考前</span>
               </div>
-              <h4>Day 43 – 58 · 全真模考与换题季</h4>
-              <p>剑 17–19 全真机考连考校准生物钟；紧盯雅思哥 1–4 月换题季新题全真模拟，01/20 上考场。</p>
+              <h4>Day 31 – 考前 · 全真模考与稳分</h4>
+              <p>剑 17–19 全真机考连考校准生物钟；紧盯雅思哥 1–4 月换题季新题全真模拟，生词本与错题本回炉收口。</p>
             </div>
           </div>
 
@@ -1951,8 +1951,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261213a"></script>
-  <script src="app.js?v=20261213a"></script>
-  <script src="modules.js?v=20261213a"></script>
+  <script src="data.js?v=20261213b"></script>
+  <script src="app.js?v=20261213b"></script>
+  <script src="modules.js?v=20261213b"></script>
 </body>
 </html>

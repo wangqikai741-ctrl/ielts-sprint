@@ -39,6 +39,11 @@
         days.unshift(structuredClone(initDay));
         return;
       }
+      // Migrate rebased Day 1 start date (2026-11-23 -> 2026-12-13) without touching user progress
+      if (initDay.id === "day1" && (existing.date === "2026-11-23" || String(existing.label || "").includes("(11-23)"))) {
+        existing.date = initDay.date;
+        existing.label = initDay.label;
+      }
       // Enrich dictionary fields on existing days without touching user task progress or highlights
       if (Array.isArray(initDay.words) && initDay.words.length) {
         const initMap = new Map(initDay.words.map((w) => [String(w.word || "").toLowerCase(), w]));
@@ -2015,7 +2020,14 @@
   }
 
   // ==================== TAB 3: PRACTICE LOG ====================
-  // ==================== 58-DAY CAMBRIDGE 10-19 LISTENING & READING SCHEDULE ====================
+  // ==================== CAMBRIDGE 10-19 LISTENING & READING SCHEDULE ====================
+  function getSprintTotalDays() {
+    const start = new Date("2026-12-13T00:00:00");
+    const end = new Date((state.examDate || "2027-01-20") + "T00:00:00");
+    const diff = Math.round((end - start) / 86400000);
+    return Math.max(15, Math.min(60, isNaN(diff) ? 38 : diff));
+  }
+
   function getActiveDaySeqNumber() {
     const active = getActiveSequentialDay();
     if (!active) return 1;
@@ -2024,7 +2036,8 @@
   }
 
   function getCambridgePlanForDay(daySeq, mode) {
-    const d = Math.max(1, Math.min(58, Number(daySeq) || 1));
+    const maxDays = getSprintTotalDays();
+    const d = Math.max(1, Math.min(maxDays, Number(daySeq) || 1));
     if (mode === "listening") {
       // One Part at a time (10 questions / Part): 剑10 -> 剑19 循序渐进
       const listenCatalog = [
@@ -2172,7 +2185,8 @@
     // Update Daily Cambridge Schedule Banner & Quick Part/Passage Switcher
     const daySeq = getActiveDaySeqNumber();
     const todayPlan = getCambridgePlanForDay(daySeq, currentPracticeMode);
-    const nextPlan = daySeq < 58 ? getCambridgePlanForDay(daySeq + 1, currentPracticeMode) : null;
+    const totalDays = getSprintTotalDays();
+    const nextPlan = daySeq < totalDays ? getCambridgePlanForDay(daySeq + 1, currentPracticeMode) : null;
     // Banner mirrors exactly what today's completion check requires (task text), not just the catalog default
     const planDay = getActiveSequentialDay();
     const planTask = planDay ? findTaskByTag(planDay, isListen ? "听力" : "阅读") : null;
@@ -2229,7 +2243,8 @@
 
     if ($("prScheduleDrawer")) {
       const rows = [];
-      for (let d = daySeq; d <= Math.min(58, daySeq + 7); d++) {
+      const totalDays = getSprintTotalDays();
+      for (let d = daySeq; d <= Math.min(totalDays, daySeq + 7); d++) {
         const p = getCambridgePlanForDay(d, currentPracticeMode);
         rows.push(`
           <div class="pr-sched-row ${d === daySeq ? "is-today" : ""}" data-apply-sched="${escapeHtml(p.src)}" data-apply-total="${p.total}" data-apply-min="${p.min}">

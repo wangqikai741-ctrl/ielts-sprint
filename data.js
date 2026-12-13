@@ -3,8 +3,8 @@ window.IELTS_INITIAL_DATA = {
   days: [
     {
       id: "day1",
-      date: "2026-11-23",
-      label: "Day 1 (11-23) · 校园报到与租房生活",
+      date: "2026-12-13",
+      label: "Day 1 (12-13) · 校园报到与租房生活",
       title: "Leo's First Week: Accommodation & Campus Life",
       tasks: [
         { id: "d1-t1", tag: "词汇", text: "大声朗读今日 50 词串文 2 遍 + 默写 A 组 20 个听力拼写词", done: false },

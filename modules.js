@@ -13,38 +13,74 @@
   const SF_SPEAK = `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
   const SF_COPY = `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
 
-  // ==================== 常量 ====================
-  const START = "2026-11-23";
-  const TOTAL_DAYS = 58;
-  const PHASES = [
-    {
-      name: "阶段一 · 夯实基础", from: "2026-11-23", to: "2026-12-10", range: "Day 1–18",
-      focus: [
-        "听力：剑10–13 Part 1 & 2，冲 18–21 题",
-        "阅读：Passage 1 & 2 准确率 + 同义替换",
-        "口语：Part 1 高频题逐题过",
-        "写作：每周 1 大 1 小保手感"
-      ]
-    },
-    {
-      name: "阶段二 · 整套限时", from: "2026-12-11", to: "2027-01-03", range: "Day 19–42",
-      focus: [
-        "听力：剑14–16 整套限时，攻 Part 3/4",
-        "阅读：严格 60 分钟/套",
-        "口语：搭 6–8 个 Part 2 万能串题素材 + Part 3",
-        "写作：每周 1 大 1 小，盯 TR/CC"
-      ]
-    },
-    {
-      name: "阶段三 · 全真模考", from: "2027-01-04", to: "2027-01-19", range: "Day 43–58",
-      focus: [
-        "模考：剑17–19 全真机考连考",
-        "口语：紧盯雅思哥 1–4 月换题季新题",
-        "复盘：错题本 + 生词本全面回炉",
-        "状态：考前 2 天减量、调作息"
-      ]
+  // ==================== 常量与动态冲刺排期 ====================
+  const START = "2026-12-13";
+  function getSprintSchedule(examDateStr) {
+    const examDate = examDateStr || "2027-01-20";
+    const totalDays = Math.max(15, diffDays(START, examDate));
+    const d1End = Math.max(6, Math.round(totalDays * 0.34));
+    const d2End = Math.max(d1End + 6, Math.round(totalDays * 0.74));
+    const p1From = START;
+    const p1To = addDays(START, d1End - 1);
+    const p2From = addDays(START, d1End);
+    const p2To = addDays(START, d2End - 1);
+    const p3From = addDays(START, d2End);
+    const p3To = addDays(START, totalDays - 1);
+    const phases = [
+      {
+        name: "阶段一 · 夯实保分基石", from: p1From, to: p1To, startDay: 1, endDay: d1End, range: `Day 1–${d1End}`,
+        desc: "听力死磕剑 10–13 Part 1 & 2 单篇精听（冲 8–9/10）；阅读攻 Passage 1 & 2 同义替换；口语刷 Part 1 高频题；写作每周 1 大 1 小保手感。",
+        focus: [
+          "听力：剑10–13 Part 1 & 2 单篇精听，稳冲 8–9/10",
+          "阅读：Passage 1 & 2 限时 20 分钟 + 同义替换",
+          "口语：Part 1 高频必考题逐题定稿跟读",
+          "写作：每周 1 大 1 小稳住 6.0 基本盘"
+        ]
+      },
+      {
+        name: "阶段二 · 整套限时与串题", from: p2From, to: p2To, startDay: d1End + 1, endDay: d2End, range: `Day ${d1End + 1}–${d2End}`,
+        desc: "剑 14–16 整套限时；听力重点攻 Part 3/4；阅读严格 60 分钟/套；口语搭建 6–8 个 Part 2 万能串题素材 + Part 3 逻辑拓展。",
+        focus: [
+          "听力：剑14–16 整套限时，重点攻 Part 3/4",
+          "阅读：严格 60 分钟/套，练定位与取舍",
+          "口语：搭 6–8 个 Part 2 万能串题素材 + Part 3",
+          "写作：每周 1 大 1 小，盯紧 TR/CC 与准确度"
+        ]
+      },
+      {
+        name: "阶段三 · 全真模考与稳分", from: p3From, to: p3To, startDay: d2End + 1, endDay: totalDays, range: `Day ${d2End + 1}–${totalDays}`,
+        desc: "剑 17–19 全真机考连考校准生物钟；紧盯雅思哥 1–4 月换题季新题全真模拟，生词本与错题本回炉收口。",
+        focus: [
+          "模考：剑17–19 全真机考连考固化节奏",
+          "口语：紧盯雅思哥 1–4 月换题季新题模拟",
+          "复盘：生词本 + 错题本高频错词全面回炉",
+          "状态：考前 2 天减量保温、按考试时间调作息"
+        ]
+      }
+    ];
+    return { totalDays, examDate, phases };
+  }
+  function syncGuideScheduleDom(sched, activePhaseIdx) {
+    if (!sched) return;
+    if ($("guideEyebrow")) $("guideEyebrow").textContent = `BANDUP PLAYBOOK · ${sched.totalDays} DAYS TO 6.0`;
+    if ($("guideRoadmapTabBtn")) $("guideRoadmapTabBtn").textContent = `${sched.totalDays} 天三阶段`;
+    if ($("guideMenuSub")) $("guideMenuSub").textContent = `${sched.totalDays} 天手册`;
+    if ($("guideScoreKicker")) $("guideScoreKicker").textContent = `提分目标拆解（2026-08 裸考 5.0 → ${sched.examDate} 目标 6.0）`;
+    if ($("guidePhasesMount")) {
+      $("guidePhasesMount").innerHTML = sched.phases
+        .map((p, i) => `
+          <div class="gp-card${i === activePhaseIdx ? " is-current" : ""}">
+            <div class="gp-top">
+              <span class="gp-tag">${esc(p.name.split(" · ")[0])}${i === activePhaseIdx ? " · 当前" : ""}</span>
+              <span class="gp-date">${mmdd(p.from)} – ${mmdd(p.to)}</span>
+            </div>
+            <h4>${esc(p.range)} · ${esc(p.name.split(" · ")[1] || "")}</h4>
+            <p>${esc(p.desc)}</p>
+          </div>
+        `)
+        .join("");
     }
-  ];
+  }
   const BASE = { L: 4.5, R: 5.0, S: 5.0, W: 6.0 };
   const TARGET = { L: 5.5, R: 6.0, S: 6.0, W: 6.0 };
   const LISTEN_TABLE = [[39, 9], [37, 8.5], [35, 8], [32, 7.5], [30, 7], [26, 6.5], [23, 6], [18, 5.5], [16, 5], [13, 4.5], [10, 4], [8, 3.5], [6, 3], [4, 2.5], [0, 0]];
@@ -309,10 +345,17 @@
     const s = S();
     const t = today();
     const examDate = s.examDate || "2027-01-20";
+    const sched = getSprintSchedule(examDate);
+    const totalDays = sched.totalDays;
+    const phases = sched.phases;
     const prog = getSprintProgress();
     const daysLeft = Math.max(0, diffDays(t, examDate));
-    const phaseIdx = PHASES.findIndex((p) => t >= p.from && t <= p.to);
-    const phase = PHASES[phaseIdx >= 0 ? phaseIdx : t < START ? 0 : 2];
+    // Follow actual sequential study day so Day 1 always starts cleanly in Phase 1
+    const seqForPhase = Math.max(1, Math.min(totalDays, prog.activeSeq || 1));
+    const phaseIdx = phases.findIndex((p) => seqForPhase >= p.startDay && seqForPhase <= p.endDay);
+    const safePhaseIdx = phaseIdx >= 0 ? phaseIdx : 0;
+    const phase = phases[safePhaseIdx];
+    syncGuideScheduleDom(sched, safePhaseIdx);
 
     // 当前顺序进度（严格按 Day 1 → Day 2 → ... 推进，未完成不跳过）
     const dayObj = prog.activeDay;
@@ -434,8 +477,8 @@
     const heroKicker = t < START
       ? `闭关即将开始 · ${t}`
       : prog.allLoadedDone
-      ? `已完成 ${prog.completedCount} / ${TOTAL_DAYS} 天 · ${t}`
-      : `当前进度 Day ${prog.activeSeq} / ${TOTAL_DAYS} · 已完成 ${prog.completedCount} 天 · ${t}`;
+      ? `已完成 ${prog.completedCount} / ${totalDays} 天 · ${t}`
+      : `当前进度 Day ${prog.activeSeq} / ${totalDays} · 已完成 ${prog.completedCount} 天 · ${t}`;
 
     root.innerHTML = `
       <div class="dash-grid">
@@ -489,12 +532,12 @@
           <div class="card-head-row cal-card-head">
             <div class="cal-title-group">
               <h3 class="card-section-title">备考日历</h3>
-              <span class="cal-prog-pill">已完成 ${prog.completedCount} / ${TOTAL_DAYS}</span>
+              <span class="cal-prog-pill">已完成 ${prog.completedCount} / ${totalDays}</span>
             </div>
             <div class="heat-legend">少 <i class="lv0"></i><i class="lv1"></i><i class="lv2"></i><i class="lv3"></i><i class="lv4"></i> 多</div>
           </div>
           <div class="phase-strip">
-            ${PHASES.map((p, i) => `<div class="phase-seg ph${i} ${i === phaseIdx ? "current" : ""}" style="flex:${diffDays(p.from, p.to) + 1}"><b>${p.name.split(" · ")[0]}</b><span>${mmdd(p.from)}–${mmdd(p.to)}</span></div>`).join("")}
+            ${phases.map((p, i) => `<div class="phase-seg ph${i} ${i === safePhaseIdx ? "current" : ""}" style="flex:${diffDays(p.from, p.to) + 1}"><b>${p.name.split(" · ")[0]}</b><span>${mmdd(p.from)}–${mmdd(p.to)}</span></div>`).join("")}
           </div>
           <div class="cal-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
           <div class="cal-grid">${calCells}</div>
@@ -6033,7 +6076,7 @@
             const h = document.querySelector(".cal-card-head");
             return (h && h.closest(".card")) || document.querySelector(".cal-grid");
           },
-          toast: "已定位到 58 天备考日历（点日期格可跳转对应学习日）"
+          toast: "已定位到冲刺备考日历（点日期格可跳转对应学习日）"
         },
         passage: {
           find: () => document.querySelector("#tab-daily .pane-left") || $("passageTitle"),
