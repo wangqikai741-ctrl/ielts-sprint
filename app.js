@@ -131,7 +131,9 @@
 
   let activeDictAudio = null;
   let activeAudioTimer = null;
+  let activeSpeakSeq = 0;
   const dictAudioCache = new Map();
+  const dictAudioReady = new Set();
 
   function getYoudaoUkUrl(clean) {
     return `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=1`;
@@ -147,12 +149,18 @@
     if (!isShortSpeakable(clean)) return;
     const key = clean.toLowerCase();
     if (dictAudioCache.has(key)) return;
-    if (dictAudioCache.size > 120) {
+    if (dictAudioCache.size > 140) {
       const oldest = dictAudioCache.keys().next().value;
       dictAudioCache.delete(oldest);
+      dictAudioReady.delete(oldest);
     }
     const audio = new Audio(getYoudaoUkUrl(clean));
     audio.preload = "auto";
+    audio.addEventListener("canplaythrough", () => dictAudioReady.add(key), { once: true });
+    audio.addEventListener("error", () => {
+      if (dictAudioCache.get(key) === audio) dictAudioCache.delete(key);
+      dictAudioReady.delete(key);
+    }, { once: true });
     try { audio.load(); } catch (e) { /* ignore */ }
     dictAudioCache.set(key, audio);
   }
@@ -206,17 +214,24 @@
   function speakText(text, rate = 0.98) {
     const clean = String(text || "").trim();
     if (!clean) return;
+    const seq = ++activeSpeakSeq;
     if (activeAudioTimer) {
       clearTimeout(activeAudioTimer);
       activeAudioTimer = null;
     }
     if (activeDictAudio) {
-      try { activeDictAudio.pause(); activeDictAudio.currentTime = 0; } catch (e) { /* ignore */ }
+      try {
+        activeDictAudio.onplaying = null;
+        activeDictAudio.onerror = null;
+        activeDictAudio.pause();
+        activeDictAudio.currentTime = 0;
+      } catch (e) { /* ignore */ }
       activeDictAudio = null;
     }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 
-    // Use preloaded/cached studio British RP human pronunciation for single words & short phrases
+    // Use consistent studio British RP human pronunciation for single words & short phrases
+    // (Generous 2500ms network budget + monotonic seq prevents 1st-click TTS / 2nd-click RP mismatch)
     if (isShortSpeakable(clean)) {
       const key = clean.toLowerCase();
       let audio = dictAudioCache.get(key);
@@ -229,10 +244,14 @@
       }
       activeDictAudio = audio;
       let settled = false;
-      const fallback = () => {
-        if (settled) return;
+      const fallback = (evictCache = true) => {
+        if (settled || seq !== activeSpeakSeq) return;
         settled = true;
         if (activeAudioTimer) { clearTimeout(activeAudioTimer); activeAudioTimer = null; }
+        if (evictCache && dictAudioCache.get(key) === audio) {
+          dictAudioCache.delete(key);
+          dictAudioReady.delete(key);
+        }
         if (activeDictAudio === audio) {
           try { audio.pause(); } catch (e) { /* ignore */ }
           activeDictAudio = null;
@@ -240,18 +259,23 @@
         speakViaWebSpeech(clean, rate);
       };
       audio.onplaying = () => {
+        if (seq !== activeSpeakSeq) {
+          try { audio.pause(); } catch (e) { /* ignore */ }
+          return;
+        }
         settled = true;
+        dictAudioReady.add(key);
         if (activeAudioTimer) { clearTimeout(activeAudioTimer); activeAudioTimer = null; }
       };
-      audio.onerror = fallback;
+      audio.onerror = () => fallback(true);
 
-      // If network audio isn't buffered yet, cap wait at 700ms so clicking never feels laggy
-      if (audio.readyState < 3) {
-        activeAudioTimer = setTimeout(fallback, 700);
+      // Give studio RP audio up to 2500ms to buffer on first cold fetch so 1st & 2nd clicks share the exact same voice
+      if (audio.readyState < 3 && !dictAudioReady.has(key)) {
+        activeAudioTimer = setTimeout(() => fallback(true), 2500);
       }
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(fallback);
+        playPromise.catch(() => fallback(false));
       }
       return;
     }
@@ -1441,6 +1465,7 @@
     const wObj = findWordObjInDay(day, wordKey);
     if (!wObj) return;
     inspLookupSeq++;
+    preloadWordAudio(wObj.word);
     renderInspectorWordObj(wObj);
   }
 
@@ -2319,6 +2344,231 @@
     return `<div class="pr-ans-diff-head">${summary}${syncBtn}</div><div class="pr-ans-pills">${pills}</div>`;
   }
 
+  let currentAnswerShot = "";
+  let tesseractLoadPromise = null;
+
+  function openImageLightbox(src, title = "答案核对截图") {
+    const modal = $("modalImgLightbox");
+    const img = $("imgLightboxImg");
+    const ttl = $("imgLightboxTitle");
+    if (!modal || !img || !src) return;
+    img.src = src;
+    if (ttl) ttl.textContent = title || "答案核对截图";
+    openModal("modalImgLightbox");
+  }
+
+  function compressAnswerScreenshot(fileOrBlob) {
+    return new Promise((resolve, reject) => {
+      if (!fileOrBlob) return reject(new Error("empty"));
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("read_fail"));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("img_fail"));
+        img.onload = () => {
+          const encode = (maxW, quality) => {
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            return canvas.toDataURL("image/jpeg", quality);
+          };
+          let dataUrl = encode(1120, 0.78);
+          if (dataUrl.length > 165000) dataUrl = encode(960, 0.62);
+          if (dataUrl.length > 220000) dataUrl = encode(820, 0.52);
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(fileOrBlob);
+    });
+  }
+
+  function setPracticeAnswerShot(dataUrl) {
+    currentAnswerShot = String(dataUrl || "");
+    const drop = $("prAnsShotDrop");
+    const prevWrap = $("prAnsShotPreviewWrap");
+    const img = $("prAnsShotImg");
+    const hint = $("prAnsShotMetaHint");
+    const ocrBox = $("prOcrResultBox");
+    if (ocrBox) {
+      ocrBox.classList.add("hidden");
+      ocrBox.innerHTML = "";
+    }
+    if (currentAnswerShot) {
+      if (drop) drop.classList.add("hidden");
+      if (prevWrap) prevWrap.classList.remove("hidden");
+      if (img) img.src = currentAnswerShot;
+      if (hint) {
+        const kb = Math.max(1, Math.round((currentAnswerShot.length * 0.75) / 1024));
+        hint.textContent = `已压缩至 ${kb} KB（支持云同步）· 点缩略图可放大，或点左侧 OCR 自动识别`;
+      }
+    } else {
+      if (drop) drop.classList.remove("hidden");
+      if (prevWrap) prevWrap.classList.add("hidden");
+      if (img) img.removeAttribute("src");
+      if ($("prAnsShotFile")) $("prAnsShotFile").value = "";
+    }
+  }
+
+  function loadTesseractJs() {
+    if (window.Tesseract && typeof window.Tesseract.recognize === "function") {
+      return Promise.resolve(window.Tesseract);
+    }
+    if (tesseractLoadPromise) return tesseractLoadPromise;
+    tesseractLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      script.async = true;
+      script.onload = () => {
+        if (window.Tesseract) resolve(window.Tesseract);
+        else reject(new Error("tesseract_missing"));
+      };
+      script.onerror = () => {
+        tesseractLoadPromise = null;
+        reject(new Error("tesseract_load_failed"));
+      };
+      document.head.appendChild(script);
+    });
+    return tesseractLoadPromise;
+  }
+
+  function parseIeltsOcrAnswerText(rawText) {
+    const cleanJunk = (s) =>
+      String(s || "")
+        .replace(/[✓✔×✗✕√●○•▪■□◆◇©®™]/g, " ")
+        .replace(/[|｜丨]/g, "   ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    const rawLines = String(rawText || "")
+      .replace(/\r/g, "\n")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const paired = [];
+    const single = [];
+
+    for (const line of rawLines) {
+      // Match leading question number 1..40 (e.g. "11. B   C", "Q12 tent  theme", "13 NOT GIVEN  FALSE")
+      const m = line.match(/^(?:Q\s*)?([1-9]|[1-3]\d|40)(?:[\s.):：、-]+)(.+)$/i);
+      if (!m) continue;
+      const qNum = m[1];
+      const restRaw = m[2].replace(/[✓✔×✗✕√●○•▪■□◆◇©®™]/g, " ").trim();
+      if (!restRaw) continue;
+
+      // Try splitting into 2 columns by multi-space / tab / pipe first
+      let cols = restRaw
+        .split(/\t+|\s{2,}|[|｜丨]+/)
+        .map((c) => cleanJunk(c))
+        .filter((c) => c && !/^[-_—–]+$/.test(c));
+
+      if (cols.length >= 2) {
+        paired.push({ q: qNum, colA: cols[0], colB: cols[1] });
+        continue;
+      }
+
+      // Check well-known multi-word IELTS labels (NOT GIVEN / TRUE / FALSE / YES / NO)
+      const tfMatch = cleanJunk(restRaw).match(
+        /^(NOT GIVEN|TRUE|FALSE|YES|NO|[A-H]{1,2})\s+(NOT GIVEN|TRUE|FALSE|YES|NO|[A-H]{1,2})$/i
+      );
+      if (tfMatch) {
+        paired.push({ q: qNum, colA: tfMatch[1], colB: tfMatch[2] });
+        continue;
+      }
+
+      // Simple two-word line (e.g. "12 tent theme")
+      const simpleParts = cleanJunk(restRaw).split(/\s+/).filter(Boolean);
+      if (simpleParts.length === 2) {
+        paired.push({ q: qNum, colA: simpleParts[0], colB: simpleParts[1] });
+      } else {
+        single.push({ q: qNum, val: cleanJunk(restRaw) });
+      }
+    }
+
+    return {
+      paired,
+      single,
+      cleanedRaw: rawLines.map(cleanJunk).filter(Boolean).join("\n")
+    };
+  }
+
+  async function runAnswerShotOcr() {
+    if (!currentAnswerShot) return showToast("请先粘贴或上传答案截图");
+    const btn = $("btnPrOcrShot");
+    const lbl = $("btnPrOcrShotLbl");
+    const ocrBox = $("prOcrResultBox");
+    if (btn) btn.disabled = true;
+    if (lbl) lbl.textContent = "载入识别引擎…";
+    try {
+      const Tesseract = await loadTesseractJs();
+      if (lbl) lbl.textContent = "识别图中文字…";
+      const res = await Tesseract.recognize(currentAnswerShot, "eng", {
+        logger: (m) => {
+          if (m && m.status === "recognizing text" && typeof m.progress === "number" && lbl) {
+            lbl.textContent = `识别中 ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+      const rawText = (res && res.data && res.data.text) || "";
+      const parsed = parseIeltsOcrAnswerText(rawText);
+      if (!ocrBox) return;
+      ocrBox.classList.remove("hidden");
+
+      if (parsed.paired.length) {
+        const colAText = parsed.paired.map((p) => `${p.q}. ${p.colA}`).join("\n");
+        const colBText = parsed.paired.map((p) => `${p.q}. ${p.colB}`).join("\n");
+        ocrBox.dataset.colA = colAText;
+        ocrBox.dataset.colB = colBText;
+        ocrBox.innerHTML = `
+          <div class="pr-ocr-head">
+            <span>识别到 <b>${parsed.paired.length}</b> 题双列答案（填入后可微调个别字符）</span>
+            <div class="pr-ocr-btns">
+              <button type="button" class="btn btn-primary btn-sm" data-ocr-apply="normal">一键填入左右框</button>
+              <button type="button" class="btn btn-outline btn-sm" data-ocr-apply="swap" title="如果截图里标准答案在左、我的答案在右，点此对调填入">对调填入</button>
+            </div>
+          </div>
+          <textarea class="textarea-input full-width pr-ocr-raw" rows="3" readonly>${escapeHtml(parsed.cleanedRaw)}</textarea>
+        `;
+        showToast(`识别完成：提取到 ${parsed.paired.length} 题，点「一键填入左右框」即可核对`);
+      } else if (parsed.single.length) {
+        const sText = parsed.single.map((p) => `${p.q}. ${p.val}`).join("\n");
+        ocrBox.dataset.colA = sText;
+        ocrBox.dataset.colB = "";
+        ocrBox.innerHTML = `
+          <div class="pr-ocr-head">
+            <span>识别到 <b>${parsed.single.length}</b> 行单列答案，请选择填入哪一栏</span>
+            <div class="pr-ocr-btns">
+              <button type="button" class="btn btn-outline btn-sm" data-ocr-apply="mine">填入我的答案</button>
+              <button type="button" class="btn btn-primary btn-sm" data-ocr-apply="std">填入标准答案</button>
+            </div>
+          </div>
+          <textarea class="textarea-input full-width pr-ocr-raw" rows="3" readonly>${escapeHtml(parsed.cleanedRaw)}</textarea>
+        `;
+        showToast(`识别到 ${parsed.single.length} 行答案`);
+      } else {
+        ocrBox.innerHTML = `
+          <div class="pr-ocr-head">
+            <span>已提取原始识别文字（表格较复杂时可直接看大图核对，或从下方复制修改）</span>
+          </div>
+          <textarea class="textarea-input full-width pr-ocr-raw" rows="4">${escapeHtml(parsed.cleanedRaw || rawText || "未识别到清晰英文/数字文字，建议放大截图查看。")}</textarea>
+        `;
+      }
+    } catch (e) {
+      showToast("识别引擎加载失败，可直接点缩略图放大对照（截图已保存）");
+    } finally {
+      if (btn) btn.disabled = false;
+      if (lbl) lbl.textContent = "识别图中答案";
+    }
+  }
+
   function updateAnswerDiffPreview() {
     const box = $("prAnsDiffBox");
     if (!box) return;
@@ -2385,7 +2635,8 @@
         const hasQuestions = Boolean((r.questions || "").trim());
         const ansDiff = comparePracticeAnswers(r.myAnswers || "", r.stdAnswers || "");
         const hasAns = Boolean(ansDiff && ansDiff.items.length);
-        const hasMeta = Boolean(synLines.length || r.notes || hasAns);
+        const hasShot = Boolean(r.answerShot);
+        const hasMeta = Boolean(synLines.length || r.notes || hasAns || hasShot);
         const rawText = r.excerpt || "";
         const lineCount = rawText ? rawText.split(/\n/).length : 0;
         const isLongExcerpt = rawText.length > 420 || lineCount > 7;
@@ -2412,6 +2663,14 @@
 
         const metaBlock = hasMeta ? `
           <div class="pr-rec-meta-col">
+            ${hasShot ? `
+              <div class="pr-rec-meta-section">
+                <span class="field-label">答案核对截图（点击放大）</span>
+                <button type="button" class="pr-rec-shot-btn" data-pr-zoom-shot="${escapeHtml(r.id)}" title="点击放大查看答案截图">
+                  <img src="${r.answerShot}" alt="答案核对截图" loading="lazy" />
+                </button>
+              </div>
+            ` : ""}
             ${hasAns ? `
               <div class="pr-rec-meta-section">
                 <span class="field-label">答案核对</span>
@@ -2483,6 +2742,7 @@
     if ($("prQuestions")) $("prQuestions").value = "";
     if ($("prMyAnswers")) $("prMyAnswers").value = "";
     if ($("prStdAnswers")) $("prStdAnswers").value = "";
+    setPracticeAnswerShot("");
     updateAnswerDiffPreview();
     $("prDate").value = todayStr();
     $("btnCancelPracticeEdit").classList.add("hidden");
@@ -3774,6 +4034,120 @@
     ["prMyAnswers", "prStdAnswers"].forEach((id) => {
       if ($(id)) $(id).addEventListener("input", updateAnswerDiffPreview);
     });
+
+    async function handleAnswerShotFile(file) {
+      if (!file || !/^image\//i.test(file.type || "")) {
+        return showToast("请选择或粘贴图片格式的答案截图");
+      }
+      try {
+        const compressed = await compressAnswerScreenshot(file);
+        setPracticeAnswerShot(compressed);
+        if ($("prErrDrawer")) $("prErrDrawer").open = true;
+        showToast("已附加答案截图，点缩略图可放大或点「识别图中答案」");
+      } catch (e) {
+        showToast("图片读取失败，请重试");
+      }
+    }
+
+    if ($("prAnsShotDrop") && $("prAnsShotFile")) {
+      $("prAnsShotDrop").addEventListener("click", () => $("prAnsShotFile").click());
+      $("prAnsShotDrop").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          $("prAnsShotFile").click();
+        }
+      });
+      $("prAnsShotDrop").addEventListener("dragover", (e) => {
+        e.preventDefault();
+        $("prAnsShotDrop").classList.add("is-dragover");
+      });
+      $("prAnsShotDrop").addEventListener("dragleave", () => {
+        $("prAnsShotDrop").classList.remove("is-dragover");
+      });
+      $("prAnsShotDrop").addEventListener("drop", (e) => {
+        e.preventDefault();
+        $("prAnsShotDrop").classList.remove("is-dragover");
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleAnswerShotFile(f);
+      });
+      $("prAnsShotFile").addEventListener("change", (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (f) handleAnswerShotFile(f);
+      });
+    }
+
+    if ($("btnPrShotReplace") && $("prAnsShotFile")) {
+      $("btnPrShotReplace").addEventListener("click", () => $("prAnsShotFile").click());
+    }
+    if ($("btnPrShotRemove")) {
+      $("btnPrShotRemove").addEventListener("click", () => {
+        setPracticeAnswerShot("");
+        showToast("已移除答案截图");
+      });
+    }
+    if ($("btnPrShotZoom")) {
+      $("btnPrShotZoom").addEventListener("click", () => {
+        const srcTitle = ($("prSource") && $("prSource").value.trim()) || "答案核对截图";
+        openImageLightbox(currentAnswerShot, `${srcTitle} · 答案截图`);
+      });
+    }
+    if ($("btnPrShotZoomImg")) {
+      $("btnPrShotZoomImg").addEventListener("click", () => {
+        const srcTitle = ($("prSource") && $("prSource").value.trim()) || "答案核对截图";
+        openImageLightbox(currentAnswerShot, `${srcTitle} · 答案截图`);
+      });
+    }
+    if ($("btnPrOcrShot")) {
+      $("btnPrOcrShot").addEventListener("click", runAnswerShotOcr);
+    }
+    if ($("prOcrResultBox")) {
+      $("prOcrResultBox").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-ocr-apply]");
+        if (!btn) return;
+        const mode = btn.dataset.ocrApply;
+        const colA = $("prOcrResultBox").dataset.colA || "";
+        const colB = $("prOcrResultBox").dataset.colB || "";
+        if (mode === "normal") {
+          if ($("prMyAnswers")) $("prMyAnswers").value = colA;
+          if ($("prStdAnswers")) $("prStdAnswers").value = colB;
+          updateAnswerDiffPreview();
+          showToast("已填入我的答案与标准答案（如有错字可直接修改）");
+        } else if (mode === "swap") {
+          if ($("prMyAnswers")) $("prMyAnswers").value = colB;
+          if ($("prStdAnswers")) $("prStdAnswers").value = colA;
+          updateAnswerDiffPreview();
+          showToast("已对调填入我的答案与标准答案");
+        } else if (mode === "mine") {
+          if ($("prMyAnswers")) $("prMyAnswers").value = colA;
+          updateAnswerDiffPreview();
+          showToast("已填入我的答案");
+        } else if (mode === "std") {
+          if ($("prStdAnswers")) $("prStdAnswers").value = colA;
+          updateAnswerDiffPreview();
+          showToast("已填入标准答案");
+        }
+      });
+    }
+
+    // Intercept Cmd+V image paste anywhere inside Practice tab (plain text paste untouched)
+    document.addEventListener("paste", (e) => {
+      const prPanel = $("tab-practice");
+      if (!prPanel || !prPanel.classList.contains("active")) return;
+      if (document.querySelector(".modal-backdrop:not(.hidden)")) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items || !items.length) return;
+      for (const item of items) {
+        if (item.kind === "file" && /^image\//i.test(item.type || "")) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            handleAnswerShotFile(blob);
+            return;
+          }
+        }
+      }
+    });
+
     if ($("prAnsDiffBox")) {
       $("prAnsDiffBox").addEventListener("click", (e) => {
         const btn = e.target.closest("[data-sync-ans-score]");
@@ -3824,7 +4198,8 @@
         excerpt: excerptVal,
         questions: questionsVal,
         myAnswers: ($("prMyAnswers") && $("prMyAnswers").value.trim()) || "",
-        stdAnswers: ($("prStdAnswers") && $("prStdAnswers").value.trim()) || ""
+        stdAnswers: ($("prStdAnswers") && $("prStdAnswers").value.trim()) || "",
+        answerShot: currentAnswerShot || ""
       };
       if (Array.isArray(savedTrans) && savedTrans.length) {
         payload.translations = savedTrans;
@@ -3876,6 +4251,7 @@
             questions: payload.questions || prev.questions || "",
             myAnswers: payload.myAnswers || prev.myAnswers || "",
             stdAnswers: payload.stdAnswers || prev.stdAnswers || "",
+            answerShot: payload.answerShot || prev.answerShot || "",
             translations: payload.translations || prev.translations,
             questionTranslations: payload.questionTranslations || prev.questionTranslations
           };
@@ -3940,6 +4316,7 @@
       if ($("prQuestions")) $("prQuestions").value = rec.questions || "";
       if ($("prMyAnswers")) $("prMyAnswers").value = rec.myAnswers || "";
       if ($("prStdAnswers")) $("prStdAnswers").value = rec.stdAnswers || "";
+      setPracticeAnswerShot(rec.answerShot || "");
       updateAnswerDiffPreview();
       $("btnCancelPracticeEdit").classList.remove("hidden");
       if ($("btnSavePractice")) $("btnSavePractice").textContent = "保存修改并更新存档";
@@ -3948,7 +4325,8 @@
           (rec.notes || "").trim() ||
           (rec.synonyms || "").trim() ||
           (rec.myAnswers || "").trim() ||
-          (rec.stdAnswers || "").trim()
+          (rec.stdAnswers || "").trim() ||
+          rec.answerShot
         );
       }
       updatePrLiveScorePreview();
@@ -3973,6 +4351,14 @@
     }
 
     $("practiceRecordsList").addEventListener("click", (e) => {
+      const shotBtn = e.target.closest("[data-pr-zoom-shot]");
+      if (shotBtn) {
+        const rec = state.practiceRecords.find((r) => r.id === shotBtn.dataset.prZoomShot);
+        if (rec && rec.answerShot) {
+          openImageLightbox(rec.answerShot, `${rec.source || "真题"} · 答案截图`);
+        }
+        return;
+      }
       const openBtn = e.target.closest("[data-pr-open-inline]");
       if (openBtn) {
         const rec = state.practiceRecords.find((r) => r.id === openBtn.dataset.prOpenInline);
@@ -4790,6 +5176,7 @@
     applyCloudState,
     toast: showToast,
     speak: speakText,
+    preloadAudio: preloadWordAudio,
     escapeHtml,
     todayStr,
     addWord: addWordToVocabBook,

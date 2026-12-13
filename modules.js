@@ -4381,6 +4381,10 @@
     $("azInspWord").textContent = baseWord;
     $("btnAzSpeak").disabled = false;
     $("btnAzAddVocab").disabled = false;
+    if (App && typeof App.preloadAudio === "function") {
+      App.preloadAudio(baseWord);
+      if (clean.toLowerCase() !== baseWord.toLowerCase()) App.preloadAudio(clean);
+    }
 
     const dictLinks = `
       <div class="az-dict-links">
@@ -5075,6 +5079,10 @@
       if ($("prInspWord")) $("prInspWord").textContent = baseWord;
       if ($("btnPrInspSpeak")) $("btnPrInspSpeak").disabled = false;
       if ($("btnPrAddVocab")) $("btnPrAddVocab").disabled = false;
+      if (App && typeof App.preloadAudio === "function") {
+        App.preloadAudio(baseWord);
+        if (clean.toLowerCase() !== baseWord.toLowerCase()) App.preloadAudio(clean);
+      }
 
       const dictLinks = `
         <div class="az-dict-links">
@@ -6486,6 +6494,12 @@
         </div>
       `;
 
+      // Preload upcoming flashcard studio RP audio so every single card plays the same human voice instantly
+      if (App && typeof App.preloadAudio === "function") {
+        App.preloadAudio(item.word);
+        if (fc.queue[fc.cursor + 1]) App.preloadAudio(fc.queue[fc.cursor + 1].word);
+        if (fc.queue[fc.cursor + 2]) App.preloadAudio(fc.queue[fc.cursor + 2].word);
+      }
       // Auto-play British pronunciation on every new card
       setTimeout(() => App.speak(item.word, isAudio ? 0.88 : 0.94), 80);
     }
