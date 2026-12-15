@@ -6306,12 +6306,34 @@
       requeuedOnce: new Set()
     };
 
-    function shortMeaning(item) {
-      const raw = String(item.meaning || item.cn || "").trim();
-      const cleaned = raw.replace(/^([a-z]+\.\s*(\[[^\]]+\]\s*)?)+/i, "").trim();
-      const pos = item.pos ? `${item.pos.split("/")[0].trim()} ` : "";
-      const out = (pos + (cleaned || raw)).trim();
-      return out.length > 34 ? out.slice(0, 33) + "…" : out;
+    function parseChoiceMeaning(itemOrStr) {
+      const isObj = itemOrStr && typeof itemOrStr === "object";
+      const rawPos = isObj ? String(itemOrStr.pos || "").trim() : "";
+      const rawText = isObj ? String(itemOrStr.cn || itemOrStr.meaning || "").trim() : String(itemOrStr || "").trim();
+
+      // Strip bracketed grammar tags like [U], [C], [U/C], [pl.], [often passive] so they never get sliced into "[U"
+      const stripBrackets = (s) => s.replace(/\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+      const extractPos = (s) => {
+        const clean = stripBrackets(s);
+        const m = clean.match(/\b(n|v|vt|vi|adj|adv|prep|conj|pron|phr|int)\./i);
+        return m ? m[0].toLowerCase() : "";
+      };
+
+      let pos = extractPos(rawPos) || extractPos(rawText);
+      // Remove all leading POS prefixes & grammar brackets from the Chinese body
+      let cn = rawText
+        .replace(/^(?:\s*(?:n|v|vt|vi|adj|adv|prep|conj|pron|phr|int)\.\s*(?:\/\s*(?:n|v|vt|vi|adj|adv|prep|conj|pron|phr|int)\.\s*)*(?:\[[^\]]*\]\s*)*)+/i, "")
+        .replace(/^\[[^\]]*\]\s*/g, "")
+        .replace(/\[[A-Za-z/\s]+\]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (!cn) cn = stripBrackets(rawText);
+      if (cn.length > 38) cn = cn.slice(0, 37) + "…";
+      return {
+        pos: pos || "释义",
+        cn,
+        key: `${pos}|${cn}`
+      };
     }
 
     function collectPool(scope) {
@@ -6324,8 +6346,8 @@
         if (!w || !w.word) return;
         const k = w.word.toLowerCase();
         if (map.has(k)) return;
-        const syns = Array.isArray(w.synonyms)
-          ? w.synonyms.map((x) => (typeof x === "string" ? x : `${x.en}${x.cn ? "(" + x.cn + ")" : ""}`))
+        const synObjs = Array.isArray(w.synonyms)
+          ? w.synonyms.map((x) => (typeof x === "string" ? { en: x, cn: "" } : { en: x.en || "", cn: x.cn || "" })).filter((x) => x.en)
           : [];
         map.set(k, {
           word: w.word,
@@ -6334,8 +6356,11 @@
           pos: w.pos || "",
           cn: w.cn || "",
           meaning: `${w.pos ? w.pos + " " : ""}${w.cn || ""}`.trim(),
+          enDef: w.enDef || "",
+          senses: Array.isArray(w.senses) ? w.senses : [],
+          collocations: Array.isArray(w.collocations) ? w.collocations : [],
           category: w.category || "核心词",
-          synonyms: syns,
+          synonyms: synObjs,
           example: w.example || "",
           exampleCn: w.exampleCn || "",
           tip: w.tip || ""
@@ -6346,6 +6371,9 @@
         if (!v || !v.word || !v.meaning || v.meaning === "（待补充翻译）" || v.meaning === "正在自动查词…") return;
         const k = v.word.toLowerCase();
         if (map.has(k)) return;
+        const synObjs = Array.isArray(v.synonyms)
+          ? v.synonyms.map((x) => (typeof x === "string" ? { en: x, cn: "" } : { en: x.en || "", cn: x.cn || "" })).filter((x) => x.en)
+          : [];
         map.set(k, {
           word: v.word,
           forms: [],
@@ -6353,8 +6381,11 @@
           pos: "",
           cn: v.meaning,
           meaning: v.meaning,
+          enDef: v.enDef || "",
+          senses: Array.isArray(v.senses) ? v.senses : [],
+          collocations: [],
           category: v.category || "生词本",
-          synonyms: Array.isArray(v.synonyms) ? v.synonyms : [],
+          synonyms: synObjs,
           example: v.example || "",
           exampleCn: "",
           tip: v.note || ""
@@ -6380,15 +6411,23 @@
 
     function collectDistractorBank() {
       const s = S();
+      const seen = new Set();
       const bank = [];
+      const pushParsed = (obj) => {
+        const p = parseChoiceMeaning(obj);
+        if (p.cn && !seen.has(p.cn)) {
+          seen.add(p.cn);
+          bank.push(p);
+        }
+      };
       (s.days || []).forEach((d) => (d.words || []).forEach((w) => {
-        if (w.cn) bank.push(shortMeaning(w));
+        if (w.cn) pushParsed(w);
       }));
       (s.vocabBook || []).forEach((v) => {
-        if (v.meaning && v.meaning !== "（待补充翻译）") bank.push(shortMeaning(v));
+        if (v.meaning && v.meaning !== "（待补充翻译）") pushParsed(v);
       });
-      FALLBACK_DISTRACTORS.forEach((x) => bank.push(x));
-      return Array.from(new Set(bank.filter(Boolean)));
+      FALLBACK_DISTRACTORS.forEach((x) => pushParsed(x));
+      return bank;
     }
 
     function shuffle(arr) {
@@ -6400,7 +6439,16 @@
       return a;
     }
 
+    function closeFcScopeMenu() {
+      const menu = $("fcScopePills");
+      const btn = $("btnFcScopeMenu");
+      if (menu) menu.classList.add("hidden");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    }
+
     function syncTopControls() {
+      const SCOPE_LABELS = { today: "今日", weak: "不熟", all: "全部" };
+      if ($("fcScopeTriggerLbl")) $("fcScopeTriggerLbl").textContent = SCOPE_LABELS[fc.scope] || "今日";
       modal.querySelectorAll("[data-fc-scope]").forEach((b) => {
         b.classList.toggle("active", b.dataset.fcScope === fc.scope);
       });
@@ -6414,8 +6462,12 @@
       const done = Math.min(fc.cursor, total);
       const pct = Math.round((done / total) * 100);
       $("fcProgressFill").style.width = `${pct}%`;
-      $("fcProgressText").textContent = `${Math.min(fc.cursor + (fc.cursor < fc.queue.length ? 1 : 0), fc.queue.length)} / ${fc.queue.length}`;
+      $("fcProgressText").textContent = `${Math.min(fc.cursor + (fc.cursor < fc.queue.length ? 1 : 0), fc.queue.length)}/${fc.queue.length}`;
       $("fcStatPill").textContent = `正确 ${fc.rightCount} · 不熟 ${fc.weakWords.size}`;
+      const prevBtn = $("btnFcPrev");
+      if (prevBtn) prevBtn.disabled = fc.cursor <= 0;
+      const masterBtn = $("btnFcQuickMaster");
+      if (masterBtn) masterBtn.disabled = fc.cursor >= fc.queue.length;
     }
 
     function startSession(scope, mode, customItems) {
@@ -6492,53 +6544,68 @@
       const info = App.getWordEncounterStats ? App.getWordEncounterStats(item.word, item.forms || []) : { totalSeen: 1, weakMarks: 0, status: "learning" };
       const encText = (info.totalSeen > 1 ? `复现第 ${info.totalSeen} 次` : "第 1 次见") + (info.weakMarks > 0 ? ` · 不熟 ×${info.weakMarks}` : "");
 
-      const correctText = shortMeaning(item);
-      const bank = collectDistractorBank().filter((t) => t !== correctText && !t.includes(item.cn));
+      const correctChoice = parseChoiceMeaning(item);
+      const bank = collectDistractorBank().filter((p) => p.cn !== correctChoice.cn && !p.cn.includes(correctChoice.cn.slice(0, 4)));
       const distractors = shuffle(bank).slice(0, 3);
-      while (distractors.length < 3) distractors.push(FALLBACK_DISTRACTORS[distractors.length % FALLBACK_DISTRACTORS.length]);
-      const options = shuffle([correctText, ...distractors]);
+      while (distractors.length < 3) {
+        distractors.push(parseChoiceMeaning(FALLBACK_DISTRACTORS[distractors.length % FALLBACK_DISTRACTORS.length]));
+      }
+      const options = shuffle([correctChoice, ...distractors]);
       fc.currentChoices = options;
-      fc.correctIdx = options.indexOf(correctText);
+      fc.correctIdx = options.indexOf(correctChoice);
 
       const isAudio = fc.mode === "audio";
+      const masteryDots = info.status === "mastered" ? 3 : info.status === "weak" ? 1 : (info.totalSeen > 1 ? 2 : 1);
+      const dotsHtml = `<span class="fc-mastery-dots" title="${esc(encText)}" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="${n <= masteryDots ? (info.status === "weak" ? "is-weak" : "is-lit") : ""}"></i>`).join("")}</span>`;
+
       stage.innerHTML = `
         <div class="fc-card-shell">
-          <div class="fc-main-body">
-            <div class="fc-prompt-box">
-              <div class="fc-prompt-meta">
-                <span class="cat-badge ${esc(item.category)}">${esc(item.category)}</span>
-                <span class="encounter-pill ${info.status === "weak" ? "is-weak" : info.totalSeen > 1 ? "is-repeat" : ""}">${esc(encText)}</span>
-              </div>
-              ${isAudio ? `
+          <div class="fc-hero-head">
+            ${isAudio ? `
+              <div class="fc-audio-row">
                 <button type="button" class="fc-audio-orb" id="btnFcPlayAudio" title="重听英音 (Space)" aria-label="播放英音">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
                 </button>
-                <div class="fc-audio-caption" id="fcAudioReveal">盲听英音，选出正确释义</div>
-              ` : `
-                <div class="fc-word-big">${esc(item.word)}</div>
-                <div class="fc-phonetic-big">${esc(item.phonetic || "")}</div>
-                <button type="button" class="fc-replay-btn" id="btnFcPlayAudio">
-                  ${SF_SPEAK} <span>英音朗读</span>
+                <div class="fc-audio-info">
+                  <div class="fc-audio-reveal" id="fcAudioReveal">听英音辨词</div>
+                  <div class="fc-audio-sub" id="fcAudioSub">点击左侧喇叭或按 Space 重播</div>
+                </div>
+              </div>
+              <p class="fc-hero-hint" id="fcHeroHint">先听音回想词义再选择，想不起来点「看答案」</p>
+            ` : `
+              <div class="fc-word-line">
+                <h2 class="fc-word-big">${esc(item.word)}</h2>
+                ${dotsHtml}
+                <span class="fc-cat-tag">${esc(item.category)}</span>
+              </div>
+              <div class="fc-phonetic-row">
+                <button type="button" class="fc-uk-pill" id="btnFcPlayAudio" title="播放英音 (Space)">
+                  <span>英</span>
+                  ${SF_SPEAK}
                 </button>
-              `}
-            </div>
+                <span class="fc-phonetic-big">${esc(item.phonetic || "")}</span>
+              </div>
+              <p class="fc-hero-hint" id="fcHeroHint">先回想词义再选择，想不起来点「看答案」</p>
+            `}
+          </div>
 
+          <div class="fc-mid-slot" id="fcMidSlot">
             <div class="fc-choices" id="fcChoices">
               ${options.map((opt, idx) => `
                 <button type="button" class="fc-choice" data-fc-idx="${idx}">
+                  <span class="fc-choice-pos">${esc(opt.pos)}</span>
+                  <span class="fc-choice-txt">${esc(opt.cn)}</span>
                   <span class="fc-choice-key">${idx + 1}</span>
-                  <span class="fc-choice-txt">${esc(opt)}</span>
                 </button>
               `).join("")}
             </div>
           </div>
 
           <div class="fc-dock" id="fcDock">
-            <div class="fc-dock-top">
-              <span class="fc-dock-hint">${isAudio ? "第 2 轮 · 听音盲选" : "第 1 轮 · 看词选义"}</span>
-              <span class="fc-dock-kbd">1-4 选择 · Space 朗读 · W 不熟</span>
-            </div>
-            <button type="button" class="fc-dock-btn is-secondary" id="btnFcMarkWeak">不熟 · 直接看答案</button>
+            <button type="button" class="fc-peek-btn" id="btnFcMarkWeak">
+              <span>看答案</span>
+              <i class="fc-peek-bar" aria-hidden="true"></i>
+            </button>
           </div>
         </div>
       `;
@@ -6553,6 +6620,91 @@
       setTimeout(() => App.speak(item.word, isAudio ? 0.88 : 0.94), 80);
     }
 
+    function renderAnswerDetailCard(item, opts) {
+      const { isRight, forcedWeak, wrongChoice } = opts;
+      const parsedMain = parseChoiceMeaning(item);
+      const statusCls = isRight ? "is-ok" : forcedWeak ? "is-peek" : "is-bad";
+      const statusText = isRight
+        ? "答对了"
+        : forcedWeak
+        ? "已看答案 · 稍后重测 & 明日复现"
+        : "记混了 · 已标不熟并安排重测";
+
+      const wrongLine = !isRight && !forcedWeak && wrongChoice
+        ? `<div class="fc-ans-wrong-note">你选了：<span>${esc(wrongChoice.pos)} ${esc(wrongChoice.cn)}</span></div>`
+        : "";
+
+      const sensesList = Array.isArray(item.senses) && item.senses.length
+        ? `<div class="fc-ans-senses">${item.senses.map((s) => `<div class="fc-ans-sense">${esc(s)}</div>`).join("")}</div>`
+        : "";
+
+      const enDefLine = item.enDef
+        ? `<div class="fc-ans-endef">${esc(item.enDef)}</div>`
+        : "";
+
+      const synBlock = Array.isArray(item.synonyms) && item.synonyms.length
+        ? `
+          <div class="fc-ans-sec">
+            <div class="fc-ans-sec-lbl">高频同义替换 <small>点击可朗读</small></div>
+            <div class="fc-ans-chips">
+              ${item.synonyms.slice(0, 6).map((s) => `
+                <button type="button" class="fc-syn-chip" data-fc-speak="${esc(s.en)}">
+                  <b>${esc(s.en)}</b>${s.cn ? `<span>${esc(s.cn)}</span>` : ""}
+                </button>
+              `).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const collocBlock = Array.isArray(item.collocations) && item.collocations.length
+        ? `
+          <div class="fc-ans-sec">
+            <div class="fc-ans-sec-lbl">高频搭配</div>
+            <div class="fc-ans-collocs">
+              ${item.collocations.slice(0, 4).map((c) => `<span class="fc-colloc-pill">${esc(c)}</span>`).join("")}
+            </div>
+          </div>`
+        : "";
+
+      const exBlock = item.example
+        ? `
+          <div class="fc-ans-sec">
+            <div class="fc-ans-sec-head">
+              <span class="fc-ans-sec-lbl">雅思语境例句</span>
+              <button type="button" class="fc-ex-speak" data-fc-speak="${esc(item.example)}" title="朗读例句" aria-label="朗读例句">${SF_SPEAK}</button>
+            </div>
+            <div class="fc-ans-ex-en">${highlightWordInSentenceHtml(item.example, item.word, item.word)}</div>
+            ${item.exampleCn ? `<div class="fc-ans-ex-cn">${esc(item.exampleCn)}</div>` : ""}
+          </div>`
+        : "";
+
+      const occHtml = renderOccPillsHtml(item.word, item.forms);
+      const tipBlock = item.tip
+        ? `<div class="fc-ans-tip">${esc(item.tip)}</div>`
+        : "";
+
+      return `
+        <div class="fc-answer-card">
+          <div class="fc-ans-status-row ${statusCls}">
+            <i class="fc-status-dot" aria-hidden="true"></i>
+            <strong>${statusText}</strong>
+          </div>
+          ${wrongLine}
+          <div class="fc-ans-meaning-block">
+            <span class="fc-ans-pos">${esc(parsedMain.pos)}</span>
+            <div class="fc-ans-cn">${esc(item.cn || parsedMain.cn)}</div>
+            ${enDefLine}
+            ${sensesList}
+          </div>
+          ${synBlock}
+          ${collocBlock}
+          ${exBlock}
+          ${tipBlock}
+          ${occHtml ? `<div class="fc-ans-occ">${occHtml}</div>` : ""}
+        </div>
+      `;
+    }
+
     function handleAnswer(chosenIdx, forcedWeak = false) {
       if (fc.answered || fc.cursor >= fc.queue.length) return;
       fc.answered = true;
@@ -6561,28 +6713,28 @@
       }
       const item = fc.queue[fc.cursor];
       const isRight = !forcedWeak && chosenIdx === fc.correctIdx;
+      const wrongChoice = !isRight && !forcedWeak && chosenIdx >= 0 ? fc.currentChoices[chosenIdx] : null;
+      const cardCursor = fc.cursor;
 
       const btns = Array.from(stage.querySelectorAll(".fc-choice"));
       btns.forEach((b, i) => {
         b.disabled = true;
-        if (i === fc.correctIdx) {
-          b.classList.add("is-correct");
-          const k = b.querySelector(".fc-choice-key");
-          if (k) k.textContent = "✓";
-        } else if (i === chosenIdx && !isRight) {
-          b.classList.add("is-wrong");
-          const k = b.querySelector(".fc-choice-key");
-          if (k) k.textContent = "✕";
-        } else {
-          b.classList.add("is-dimmed");
-        }
+        if (i === fc.correctIdx) b.classList.add("is-correct");
+        else if (i === chosenIdx && !isRight) b.classList.add("is-wrong");
+        else b.classList.add("is-dimmed");
       });
 
-      // Reveal word spelling cleanly inside the fixed-height caption line in audio mode
+      // Reveal word spelling cleanly inside the fixed hero area in audio mode
       const audioReveal = $("fcAudioReveal");
       if (audioReveal) {
-        audioReveal.innerHTML = `<strong class="fc-reveal-word">${esc(item.word)}</strong>${item.phonetic ? `<span class="fc-reveal-ph">${esc(item.phonetic)}</span>` : ""}`;
+        audioReveal.innerHTML = `<strong class="fc-reveal-word">${esc(item.word)}</strong>`;
       }
+      const audioSub = $("fcAudioSub");
+      if (audioSub && item.phonetic) {
+        audioSub.textContent = item.phonetic;
+      }
+      const heroHint = $("fcHeroHint");
+      if (heroHint) heroHint.classList.add("is-muted-out");
 
       if (isRight) {
         fc.rightCount++;
@@ -6593,7 +6745,6 @@
         const key = item.word.toLowerCase();
         fc.weakWords.set(key, item);
         if (App.markWordWeak) App.markWordWeak(item, { fromQuiz: true, silent: true });
-        // Re-queue 3–4 cards later in this session once for active reinforcement
         if (!fc.requeuedOnce.has(key)) {
           fc.requeuedOnce.add(key);
           const insertAt = Math.min(fc.queue.length, fc.cursor + 4);
@@ -6603,23 +6754,31 @@
 
       updateProgressBar();
 
-      const synStr = Array.isArray(item.synonyms) && item.synonyms.length
-        ? `同义：${item.synonyms.slice(0, 3).join(" / ")}`
-        : (item.example ? item.example : "");
-
-      const dock = $("fcDock");
-      if (dock) {
-        dock.innerHTML = `
-          <div class="fc-dock-top">
-            <div class="fc-dock-status ${isRight ? "is-ok" : "is-bad"}">
-              <i class="fc-status-dot" aria-hidden="true"></i>
-              <strong>${isRight ? "答对了" : forcedWeak ? "已标为不熟 · 稍后重测" : "记混了 · 已安排重测"}</strong>
-              ${synStr ? `<span class="fc-dock-note" title="${esc(synStr)}">${esc(synStr)}</span>` : ""}
+      const revealInsight = () => {
+        if (fc.cursor !== cardCursor || !fc.answered) return;
+        const mid = $("fcMidSlot");
+        if (mid) {
+          mid.innerHTML = renderAnswerDetailCard(item, { isRight, forcedWeak, wrongChoice });
+          mid.scrollTop = 0;
+        }
+        const dock = $("fcDock");
+        if (dock) {
+          dock.innerHTML = `
+            <div class="fc-dock-actions">
+              ${isRight
+                ? `<button type="button" class="fc-dock-sub-btn" id="btnFcLateWeak">记错了 · 标不熟</button>`
+                : `<button type="button" class="fc-dock-sub-btn" id="btnFcReplayDock">再听一遍</button>`}
+              <button type="button" class="fc-dock-btn is-primary" id="btnFcNextCard">下一词 →</button>
             </div>
-            ${isRight ? `<button type="button" class="fc-late-weak-btn" id="btnFcLateWeak">其实不熟</button>` : ""}
-          </div>
-          <button type="button" class="fc-dock-btn is-primary" id="btnFcNextCard">下一张 →</button>
-        `;
+          `;
+        }
+      };
+
+      // Instant reveal on "看答案"; snappy 220ms green/red choice confirmation before showing full insight card
+      if (forcedWeak) {
+        revealInsight();
+      } else {
+        setTimeout(revealInsight, 220);
       }
     }
 
@@ -6644,9 +6803,45 @@
     const btnVocab = $("btnOpenFlashcardsVocab");
     if (btnVocab) btnVocab.addEventListener("click", () => openFlashcards("weak"));
 
+    if ($("btnFcScopeMenu")) {
+      $("btnFcScopeMenu").addEventListener("click", (e) => {
+        e.stopPropagation();
+        const menu = $("fcScopePills");
+        if (!menu) return;
+        const willOpen = menu.classList.contains("hidden");
+        menu.classList.toggle("hidden", !willOpen);
+        $("btnFcScopeMenu").setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+    }
+    document.addEventListener("click", (e) => {
+      const wrap = $("fcScopeWrap");
+      if (wrap && !wrap.contains(e.target)) closeFcScopeMenu();
+    });
+
+    if ($("btnFcPrev")) {
+      $("btnFcPrev").addEventListener("click", () => {
+        if (fc.cursor <= 0) return;
+        fc.cursor--;
+        renderCurrentCard();
+      });
+    }
+
+    if ($("btnFcQuickMaster")) {
+      $("btnFcQuickMaster").addEventListener("click", () => {
+        if (fc.cursor >= fc.queue.length) return;
+        const item = fc.queue[fc.cursor];
+        fc.rightCount++;
+        if (App.markWordMastered) App.markWordMastered(item, { fromQuiz: true, silent: true });
+        App.toast(`已标熟「${item.word}」`);
+        fc.cursor++;
+        renderCurrentCard();
+      });
+    }
+
     $("fcScopePills").addEventListener("click", (e) => {
       const b = e.target.closest("[data-fc-scope]");
       if (!b) return;
+      closeFcScopeMenu();
       startSession(b.dataset.fcScope, fc.mode);
     });
 
@@ -6657,7 +6852,12 @@
     });
 
     stage.addEventListener("click", (e) => {
-      const playBtn = e.target.closest("#btnFcPlayAudio");
+      const speakTrigger = e.target.closest("[data-fc-speak]");
+      if (speakTrigger) {
+        App.speak(speakTrigger.dataset.fcSpeak, 0.94);
+        return;
+      }
+      const playBtn = e.target.closest("#btnFcPlayAudio, #btnFcReplayDock");
       if (playBtn && fc.queue[fc.cursor]) {
         App.speak(fc.queue[fc.cursor].word, fc.mode === "audio" ? 0.88 : 0.94);
         return;
@@ -6676,6 +6876,11 @@
         fc.weakWords.set(it.word.toLowerCase(), it);
         if (App.markWordWeak) App.markWordWeak(it, { fromQuiz: true, silent: false });
         updateProgressBar();
+        const lateBtn = $("btnFcLateWeak");
+        if (lateBtn) {
+          lateBtn.textContent = "已标为不熟";
+          lateBtn.disabled = true;
+        }
         return;
       }
       if (e.target.closest("#btnFcNextCard")) {

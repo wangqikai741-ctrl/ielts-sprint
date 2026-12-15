@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261215a" />
-  <link rel="stylesheet" href="modules.css?v=20261215a" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261215a" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261215a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261215a" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261215a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261215a" />
+  <link rel="stylesheet" href="styles.css?v=20261215b" />
+  <link rel="stylesheet" href="modules.css?v=20261215b" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261215b" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261215b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261215b" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261215b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261215b" />
   <script>
     (function () {
       try {
@@ -1892,31 +1892,39 @@
     </div>
   </div>
 
-  <!-- Modal 6: Immersive Full-Screen Dynamic Flashcards (Zero-Jump Study Studio) -->
+  <!-- Modal 6: Immersive Full-Screen Dynamic Flashcards (Editorial Zero-Jump Studio) -->
   <div class="modal-backdrop fc-backdrop hidden" id="modalFlashcard">
     <div class="modal-dialog fc-dialog">
       <div class="fc-topbar">
-        <button class="cloud-close-btn modal-close fc-close-btn" id="btnCloseFlashcard" aria-label="关闭闪卡">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
-
-        <div class="fc-mode-pills" id="fcModePills" role="tablist" aria-label="切换闪卡轮次">
-          <button type="button" class="fc-mode-btn active" data-fc-mode="visual" role="tab">看词选义</button>
-          <button type="button" class="fc-mode-btn" data-fc-mode="audio" role="tab">听音盲选</button>
+        <div class="fc-top-left">
+          <button type="button" class="fc-icon-btn modal-close" id="btnCloseFlashcard" aria-label="退出闪卡" title="退出闪卡">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+          <span class="fc-progress-meta" id="fcProgressText">0/0</span>
         </div>
 
-        <div class="fc-top-meta">
-          <span class="fc-progress-meta" id="fcProgressText">0 / 0</span>
+        <div class="fc-top-right">
+          <button type="button" class="fc-icon-btn" id="btnFcPrev" title="返回上一词" aria-label="返回上一词" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"></path><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path></svg>
+          </button>
+          <button type="button" class="fc-icon-btn fc-master-char" id="btnFcQuickMaster" title="标为已熟并跳过本词" aria-label="标熟">熟</button>
+          <div class="fc-mode-pills" id="fcModePills" role="tablist" aria-label="切换轮次">
+            <button type="button" class="fc-mode-btn active" data-fc-mode="visual" role="tab">看词</button>
+            <button type="button" class="fc-mode-btn" data-fc-mode="audio" role="tab">听音</button>
+          </div>
+          <div class="fc-scope-wrap" id="fcScopeWrap">
+            <button type="button" class="fc-scope-trigger" id="btnFcScopeMenu" aria-haspopup="menu" aria-expanded="false" title="切换词库范围">
+              <span id="fcScopeTriggerLbl">今日</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </button>
+            <div class="fc-scope-menu hidden" id="fcScopePills" role="menu">
+              <button type="button" class="fc-pill active" data-fc-scope="today" role="menuitem">今日核心词</button>
+              <button type="button" class="fc-pill" data-fc-scope="weak" role="menuitem">不熟 / 未掌握</button>
+              <button type="button" class="fc-pill" data-fc-scope="all" role="menuitem">全部已学词</button>
+              <div class="fc-scope-stat" id="fcStatPill">正确 0 · 不熟 0</div>
+            </div>
+          </div>
         </div>
-      </div>
-
-      <div class="fc-subbar">
-        <div class="fc-scope-pills" id="fcScopePills" role="tablist" aria-label="切换词库范围">
-          <button type="button" class="fc-pill active" data-fc-scope="today" role="tab">今日</button>
-          <button type="button" class="fc-pill" data-fc-scope="weak" role="tab">不熟</button>
-          <button type="button" class="fc-pill" data-fc-scope="all" role="tab">全部</button>
-        </div>
-        <span class="fc-stat-pill" id="fcStatPill">正确 0 · 不熟 0</span>
       </div>
 
       <div class="fc-progress-row">
@@ -1945,8 +1953,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261215a"></script>
-  <script src="app.js?v=20261215a"></script>
-  <script src="modules.js?v=20261215a"></script>
+  <script src="data.js?v=20261215b"></script>
+  <script src="app.js?v=20261215b"></script>
+  <script src="modules.js?v=20261215b"></script>
 </body>
 </html>
