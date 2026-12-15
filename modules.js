@@ -6485,6 +6485,9 @@
 
       fc.answered = false;
       updateProgressBar();
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        try { document.activeElement.blur(); } catch (e) { /* ignore */ }
+      }
       const item = fc.queue[fc.cursor];
       const info = App.getWordEncounterStats ? App.getWordEncounterStats(item.word, item.forms || []) : { totalSeen: 1, weakMarks: 0, status: "learning" };
       const encText = (info.totalSeen > 1 ? `复现第 ${info.totalSeen} 次` : "第 1 次见") + (info.weakMarks > 0 ? ` · 不熟 ×${info.weakMarks}` : "");
@@ -6500,40 +6503,43 @@
       const isAudio = fc.mode === "audio";
       stage.innerHTML = `
         <div class="fc-card-shell">
-          <div class="fc-prompt-box">
-            <div class="fc-prompt-meta">
-              <span class="cat-badge ${esc(item.category)}">${esc(item.category)}</span>
-              <span class="encounter-pill ${info.status === "weak" ? "is-weak" : info.totalSeen > 1 ? "is-repeat" : ""}">${esc(encText)}</span>
+          <div class="fc-main-body">
+            <div class="fc-prompt-box">
+              <div class="fc-prompt-meta">
+                <span class="cat-badge ${esc(item.category)}">${esc(item.category)}</span>
+                <span class="encounter-pill ${info.status === "weak" ? "is-weak" : info.totalSeen > 1 ? "is-repeat" : ""}">${esc(encText)}</span>
+              </div>
+              ${isAudio ? `
+                <button type="button" class="fc-audio-orb" id="btnFcPlayAudio" title="重听英音 (Space)" aria-label="播放英音">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                </button>
+                <div class="fc-audio-caption" id="fcAudioReveal">盲听英音，选出正确释义</div>
+              ` : `
+                <div class="fc-word-big">${esc(item.word)}</div>
+                <div class="fc-phonetic-big">${esc(item.phonetic || "")}</div>
+                <button type="button" class="fc-replay-btn" id="btnFcPlayAudio">
+                  ${SF_SPEAK} <span>英音朗读</span>
+                </button>
+              `}
             </div>
-            ${isAudio ? `
-              <button type="button" class="fc-audio-orb" id="btnFcPlayAudio" title="重听英音 (Space)" aria-label="播放英音">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
-              </button>
-              <div class="fc-audio-caption" id="fcAudioReveal">盲听英音，选出最准确的中文意思（按 Space 重播）</div>
-            ` : `
-              <div class="fc-word-big">${esc(item.word)}</div>
-              ${item.phonetic ? `<div class="fc-phonetic-big">${esc(item.phonetic)}</div>` : ""}
-              <button type="button" class="fc-replay-btn" id="btnFcPlayAudio">
-                ${SF_SPEAK} <span>英音朗读</span>
-              </button>
-            `}
+
+            <div class="fc-choices" id="fcChoices">
+              ${options.map((opt, idx) => `
+                <button type="button" class="fc-choice" data-fc-idx="${idx}">
+                  <span class="fc-choice-key">${idx + 1}</span>
+                  <span class="fc-choice-txt">${esc(opt)}</span>
+                </button>
+              `).join("")}
+            </div>
           </div>
 
-          <div class="fc-choices" id="fcChoices">
-            ${options.map((opt, idx) => `
-              <button type="button" class="fc-choice" data-fc-idx="${idx}">
-                <span class="fc-choice-key">${idx + 1}</span>
-                <span>${esc(opt)}</span>
-              </button>
-            `).join("")}
+          <div class="fc-dock" id="fcDock">
+            <div class="fc-dock-top">
+              <span class="fc-dock-hint">${isAudio ? "第 2 轮 · 听音盲选" : "第 1 轮 · 看词选义"}</span>
+              <span class="fc-dock-kbd">1-4 选择 · Space 朗读 · W 不熟</span>
+            </div>
+            <button type="button" class="fc-dock-btn is-secondary" id="btnFcMarkWeak">不熟 · 直接看答案</button>
           </div>
-
-          <div class="fc-action-strip" id="fcPreActions">
-            <button type="button" class="btn btn-outline btn-sm" id="btnFcMarkWeak">不熟 · 直接看答案并安排复现 (W)</button>
-            <span class="muted" style="font-size:12px;">${isAudio ? "第 2 轮：纯听音辨义" : "第 1 轮：看词辨义"}</span>
-          </div>
-
-          <div id="fcFeedbackSlot"></div>
         </div>
       `;
 
@@ -6550,23 +6556,32 @@
     function handleAnswer(chosenIdx, forcedWeak = false) {
       if (fc.answered || fc.cursor >= fc.queue.length) return;
       fc.answered = true;
+      if (document.activeElement && typeof document.activeElement.blur === "function") {
+        try { document.activeElement.blur(); } catch (e) { /* ignore */ }
+      }
       const item = fc.queue[fc.cursor];
       const isRight = !forcedWeak && chosenIdx === fc.correctIdx;
 
       const btns = Array.from(stage.querySelectorAll(".fc-choice"));
       btns.forEach((b, i) => {
         b.disabled = true;
-        if (i === fc.correctIdx) b.classList.add("is-correct");
-        else if (i === chosenIdx && !isRight) b.classList.add("is-wrong");
+        if (i === fc.correctIdx) {
+          b.classList.add("is-correct");
+          const k = b.querySelector(".fc-choice-key");
+          if (k) k.textContent = "✓";
+        } else if (i === chosenIdx && !isRight) {
+          b.classList.add("is-wrong");
+          const k = b.querySelector(".fc-choice-key");
+          if (k) k.textContent = "✕";
+        } else {
+          b.classList.add("is-dimmed");
+        }
       });
 
-      const pre = $("fcPreActions");
-      if (pre) pre.classList.add("hidden");
-
-      // Reveal word spelling in audio mode
+      // Reveal word spelling cleanly inside the fixed-height caption line in audio mode
       const audioReveal = $("fcAudioReveal");
       if (audioReveal) {
-        audioReveal.innerHTML = `<b style="font-size:20px;color:var(--text);font-family:Arial,sans-serif;">${esc(item.word)}</b> ${item.phonetic ? `<span class="phonetic">${esc(item.phonetic)}</span>` : ""}`;
+        audioReveal.innerHTML = `<strong class="fc-reveal-word">${esc(item.word)}</strong>${item.phonetic ? `<span class="fc-reveal-ph">${esc(item.phonetic)}</span>` : ""}`;
       }
 
       if (isRight) {
@@ -6588,36 +6603,36 @@
 
       updateProgressBar();
 
-      const occHtml = renderOccPillsHtml(item.word, item.forms);
-      const synLine = Array.isArray(item.synonyms) && item.synonyms.length
-        ? `<div class="fc-fb-syn"><b>高频同义替换：</b>${esc(item.synonyms.slice(0, 4).join(" · "))}</div>`
-        : "";
-      const exLine = item.example
-        ? `<div class="fc-fb-syn"><b>语境例句：</b>${esc(item.example)}${item.exampleCn ? `（${esc(item.exampleCn)}）` : ""}</div>`
-        : "";
+      const synStr = Array.isArray(item.synonyms) && item.synonyms.length
+        ? `同义：${item.synonyms.slice(0, 3).join(" / ")}`
+        : (item.example ? item.example : "");
 
-      const fb = $("fcFeedbackSlot");
-      if (fb) {
-        fb.innerHTML = `
-          <div class="fc-feedback-box ${isRight ? "is-ok" : "is-bad"}">
-            <div class="fc-fb-head">
-              <strong style="color:${isRight ? "#0d9488" : "#c93b2e"}">${isRight ? "答对了" : forcedWeak ? "已标为不熟 · 稍后重测 & 明日复现" : "记混了 · 已自动标为不熟并安排重测"}</strong>
-              <div style="display:flex;gap:6px;">
-                ${isRight ? `<button type="button" class="btn btn-ghost btn-sm" id="btnFcLateWeak">其实不熟</button>` : ""}
-                <button type="button" class="btn btn-primary btn-sm" id="btnFcNextCard">下一张 (Enter) →</button>
-              </div>
+      const dock = $("fcDock");
+      if (dock) {
+        dock.innerHTML = `
+          <div class="fc-dock-top">
+            <div class="fc-dock-status ${isRight ? "is-ok" : "is-bad"}">
+              <i class="fc-status-dot" aria-hidden="true"></i>
+              <strong>${isRight ? "答对了" : forcedWeak ? "已标为不熟 · 稍后重测" : "记混了 · 已安排重测"}</strong>
+              ${synStr ? `<span class="fc-dock-note" title="${esc(synStr)}">${esc(synStr)}</span>` : ""}
             </div>
-            <div><b>${esc(item.word)}</b>：${esc(item.meaning || item.cn)}</div>
-            ${synLine}
-            ${exLine}
-            ${occHtml}
+            ${isRight ? `<button type="button" class="fc-late-weak-btn" id="btnFcLateWeak">其实不熟</button>` : ""}
           </div>
+          <button type="button" class="fc-dock-btn is-primary" id="btnFcNextCard">下一张 →</button>
         `;
       }
     }
 
+    function syncFcBodyLock() {
+      document.body.classList.toggle("fc-open", !modal.classList.contains("hidden"));
+    }
+    if (window.MutationObserver) {
+      new MutationObserver(syncFcBodyLock).observe(modal, { attributes: true, attributeFilter: ["class"] });
+    }
+
     function openFlashcards(defaultScope) {
       modal.classList.remove("hidden");
+      syncFcBodyLock();
       const weakCount = collectPool("weak").length;
       const scope = defaultScope === "weak" && weakCount === 0 ? "today" : (defaultScope || "today");
       startSession(scope, "visual");
