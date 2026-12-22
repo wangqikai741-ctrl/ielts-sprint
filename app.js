@@ -4605,6 +4605,7 @@
     document.querySelectorAll(".modal-close").forEach((b) => b.addEventListener("click", closeAllModals));
     document.querySelectorAll(".modal-backdrop").forEach((bd) => {
       bd.addEventListener("click", (e) => {
+        if (bd.id === "modalFlashcard") return;
         if (e.target === bd) closeAllModals();
       });
     });

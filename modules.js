@@ -6303,10 +6303,16 @@
       weakWords: new Map(), // lower -> item
       currentChoices: [],
       correctIdx: -1,
-      requeuedOnce: new Set()
+      requeuedOnce: new Set(),
+      view: "question", // question | detail | group | summary
+      attempt: 0,
+      firstWrong: null,
+      sessionLog: new Map(),
+      groupLog: [],
+      groupNo: 0
     };
 
-    function parseChoiceMeaning(itemOrStr) {
+    function parseChoiceMeaning(itemOrStr, fullText) {
       const isObj = itemOrStr && typeof itemOrStr === "object";
       const rawPos = isObj ? String(itemOrStr.pos || "").trim() : "";
       const rawText = isObj ? String(itemOrStr.cn || itemOrStr.meaning || "").trim() : String(itemOrStr || "").trim();
@@ -6328,7 +6334,7 @@
         .replace(/\s+/g, " ")
         .trim();
       if (!cn) cn = stripBrackets(rawText);
-      if (cn.length > 38) cn = cn.slice(0, 37) + "…";
+      if (!fullText && cn.length > 38) cn = cn.slice(0, 37) + "…";
       return {
         pos: pos || "释义",
         cn,
@@ -6413,18 +6419,19 @@
       const s = S();
       const seen = new Set();
       const bank = [];
-      const pushParsed = (obj) => {
+      const pushParsed = (obj, ownerWord) => {
         const p = parseChoiceMeaning(obj);
         if (p.cn && !seen.has(p.cn)) {
           seen.add(p.cn);
+          p.word = ownerWord || "";
           bank.push(p);
         }
       };
       (s.days || []).forEach((d) => (d.words || []).forEach((w) => {
-        if (w.cn) pushParsed(w);
+        if (w.cn) pushParsed(w, w.word);
       }));
       (s.vocabBook || []).forEach((v) => {
-        if (v.meaning && v.meaning !== "（待补充翻译）") pushParsed(v);
+        if (v.meaning && v.meaning !== "（待补充翻译）") pushParsed(v, v.word);
       });
       FALLBACK_DISTRACTORS.forEach((x) => pushParsed(x));
       return bank;
@@ -6439,16 +6446,68 @@
       return a;
     }
 
+    const GROUP_SIZE = 10;
+    const FC_STATUS = {
+      ok: { cls: "is-ok", text: "答对了" },
+      retry: { cls: "is-retry", text: "提示后答对 · 稍后再测" },
+      bad: { cls: "is-bad", text: "选错了 · 稍后再测" },
+      peek: { cls: "is-peek", text: "已看答案 · 稍后再测" },
+      late: { cls: "is-bad", text: "已标不熟 · 稍后再测" }
+    };
+
+    function maskWordInSentenceHtml(sentenceEn, word) {
+      const sent = String(sentenceEn || "").trim();
+      const base = String(word || "").toLowerCase();
+      if (!sent || !base) return esc(sent);
+      const stem = base.length >= 5 ? base.slice(0, Math.max(4, base.length - 1)) : base;
+      return sent.split(/([A-Za-z]+(?:['’-][A-Za-z]+)*)/g).map((tok) => {
+        if (!/^[A-Za-z]/.test(tok)) return esc(tok);
+        const low = tok.toLowerCase();
+        const hit = low === base || (base.length >= 4 && low.startsWith(stem));
+        return hit ? `<span class="fc-mask">${"_".repeat(Math.min(Math.max(tok.length, 4), 10))}</span>` : esc(tok);
+      }).join("");
+    }
+
+    function isItemStarred(item) {
+      if (!item || !item.word) return false;
+      const low = item.word.toLowerCase();
+      const st = (S().wordStats || {})[low];
+      return !!(st && st.status === "weak");
+    }
+
+    function syncStarBtn() {
+      const starBtn = $("btnFcStar");
+      if (!starBtn) return;
+      const onCard = fc.cursor < fc.queue.length && (fc.view === "question" || fc.view === "detail");
+      starBtn.disabled = !onCard;
+      const lit = onCard && isItemStarred(fc.queue[fc.cursor]);
+      starBtn.classList.toggle("is-starred", lit);
+      starBtn.setAttribute("aria-pressed", lit ? "true" : "false");
+      starBtn.title = lit ? "已收藏为不熟词（再次点击取消）" : "收藏到生词本 / 标为不熟";
+    }
+
     function closeFcScopeMenu() {
-      const menu = $("fcScopePills");
+      const menu = $("fcMoreMenu");
       const btn = $("btnFcScopeMenu");
       if (menu) menu.classList.add("hidden");
       if (btn) btn.setAttribute("aria-expanded", "false");
     }
 
+    function toggleFcScopeMenu() {
+      const menu = $("fcMoreMenu");
+      const btn = $("btnFcScopeMenu");
+      if (!menu || !btn) return;
+      const willOpen = menu.classList.contains("hidden");
+      menu.classList.toggle("hidden", !willOpen);
+      btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    }
+
     function syncTopControls() {
       const SCOPE_LABELS = { today: "今日", weak: "不熟", all: "全部" };
-      if ($("fcScopeTriggerLbl")) $("fcScopeTriggerLbl").textContent = SCOPE_LABELS[fc.scope] || "今日";
+      const MODE_LABELS = { visual: "看词", audio: "听音" };
+      if ($("fcScopeTriggerLbl")) {
+        $("fcScopeTriggerLbl").textContent = `${SCOPE_LABELS[fc.scope] || "今日"} · ${MODE_LABELS[fc.mode] || "看词"}`;
+      }
       modal.querySelectorAll("[data-fc-scope]").forEach((b) => {
         b.classList.toggle("active", b.dataset.fcScope === fc.scope);
       });
@@ -6458,16 +6517,26 @@
     }
 
     function updateProgressBar() {
-      const total = fc.queue.length || 1;
-      const done = Math.min(fc.cursor, total);
-      const pct = Math.round((done / total) * 100);
+      const total = fc.queue.length;
+      const done = Math.min(fc.cursor + (fc.view === "detail" ? 1 : 0), total);
+      const pct = total ? Math.round((done / total) * 100) : 0;
       $("fcProgressFill").style.width = `${pct}%`;
-      $("fcProgressText").textContent = `${Math.min(fc.cursor + (fc.cursor < fc.queue.length ? 1 : 0), fc.queue.length)}/${fc.queue.length}`;
-      $("fcStatPill").textContent = `正确 ${fc.rightCount} · 不熟 ${fc.weakWords.size}`;
+      $("fcProgressText").textContent = `${done}/${total}`;
+      $("fcStatPill").textContent = `一次答对 ${fc.rightCount} · 不熟 ${fc.weakWords.size}`;
       const prevBtn = $("btnFcPrev");
       if (prevBtn) prevBtn.disabled = fc.cursor <= 0;
       const masterBtn = $("btnFcQuickMaster");
-      if (masterBtn) masterBtn.disabled = fc.cursor >= fc.queue.length;
+      if (masterBtn) masterBtn.disabled = fc.cursor >= total || fc.view === "group" || fc.view === "summary";
+      syncStarBtn();
+    }
+
+    function logResult(item, status) {
+      const key = item.word.toLowerCase();
+      const prev = fc.sessionLog.get(key);
+      fc.sessionLog.set(key, { item, first: prev ? prev.first : status, last: status });
+      const gi = fc.groupLog.findIndex((r) => r.key === key);
+      if (gi >= 0) fc.groupLog[gi].status = status;
+      else fc.groupLog.push({ key, item, status });
     }
 
     function startSession(scope, mode, customItems) {
@@ -6477,17 +6546,66 @@
       fc.queue = shuffle(fc.pool);
       fc.cursor = 0;
       fc.answered = false;
+      fc.attempt = 0;
+      fc.firstWrong = null;
       fc.rightCount = 0;
       fc.weakWords = new Map();
       fc.requeuedOnce = new Set();
+      fc.sessionLog = new Map();
+      fc.groupLog = [];
+      fc.groupNo = 0;
       syncTopControls();
       renderCurrentCard();
     }
 
+    function renderWordRowsHtml(rows) {
+      return rows.map((r) => {
+        const m = parseChoiceMeaning(r.item, true);
+        const meta = FC_STATUS[r.status] || FC_STATUS.ok;
+        return `
+          <button type="button" class="fc-row" data-fc-speak="${esc(r.item.word)}" title="点击朗读">
+            <i class="fc-row-dot ${meta.cls}" aria-hidden="true"></i>
+            <b class="fc-row-word">${esc(r.item.word)}</b>
+            <span class="fc-row-cn">${m.pos !== "释义" ? `<em>${esc(m.pos)}</em> ` : ""}${esc(m.cn)}</span>
+          </button>`;
+      }).join("");
+    }
+
+    function goNext() {
+      fc.cursor++;
+      if (fc.groupLog.length >= GROUP_SIZE && fc.cursor < fc.queue.length) {
+        renderGroupSummary();
+        return;
+      }
+      renderCurrentCard();
+    }
+
+    function renderGroupSummary() {
+      fc.view = "group";
+      const rows = fc.groupLog.slice();
+      fc.groupLog = [];
+      fc.groupNo++;
+      const okN = rows.filter((r) => r.status === "ok").length;
+      updateProgressBar();
+      stage.innerHTML = `
+        <div class="fc-card-shell fc-list-view">
+          <div class="fc-scroll">
+            <div class="fc-list-head">
+              <span class="fc-eyebrow">第 ${fc.groupNo} 组 · 本组小结</span>
+              <h3 class="fc-list-title">这 ${rows.length} 个词过完一遍</h3>
+              <p class="fc-list-sub">一次答对 ${okN} · 需再巩固 ${rows.length - okN} · 点任意单词可重听发音</p>
+            </div>
+            <div class="fc-rows">${renderWordRowsHtml(rows)}</div>
+          </div>
+          <div class="fc-dock">
+            <button type="button" class="fc-text-btn is-ok" id="btnFcContinue"><span>继续下一组</span><i class="fc-peek-bar" aria-hidden="true"></i></button>
+          </div>
+        </div>`;
+    }
+
     function renderSummary() {
-      $("fcProgressFill").style.width = "100%";
-      $("fcProgressText").textContent = `${fc.queue.length} / ${fc.queue.length}`;
-      $("fcStatPill").textContent = `正确 ${fc.rightCount} · 不熟 ${fc.weakWords.size}`;
+      fc.view = "summary";
+      updateProgressBar();
       if (fc.pool.length > 0 && App.recordFlashcardRoundDone) {
         const fcRes = App.recordFlashcardRoundDone(fc.mode);
         if (fcRes && !fcRes.justCompleted && fcRes.progress && !fcRes.progress.complete) {
@@ -6495,39 +6613,49 @@
         }
       }
 
-      const totalAttempts = fc.rightCount + fc.weakWords.size;
-      const acc = totalAttempts ? Math.round((fc.rightCount / Math.max(fc.pool.length, 1)) * 100) : 100;
+      const rows = Array.from(fc.sessionLog.values()).map((r) => ({ item: r.item, status: r.first }));
+      const oneShot = rows.filter((r) => r.status === "ok").length;
+      const acc = Math.min(100, Math.round((oneShot / Math.max(fc.pool.length, 1)) * 100));
       const weakArr = Array.from(fc.weakWords.values());
+      const weakRows = rows.filter((r) => r.status !== "ok" || fc.weakWords.has(r.item.word.toLowerCase()));
       const isRound1 = fc.mode === "visual";
 
       stage.innerHTML = `
-        <div class="fc-summary-card">
-          <span class="guide-eyebrow">${isRound1 ? "ROUND 1 COMPLETE · 看词选义完成" : "ROUND 2 COMPLETE · 听音盲选完成"}</span>
-          <div class="fc-summary-score">${Math.min(100, acc)}%</div>
-          <p class="muted" style="margin:0;font-size:13px;">
-            本轮共验收 <b>${fc.pool.length}</b> 词 · 一次过关 <b>${Math.max(0, fc.pool.length - weakArr.length)}</b> 词 · 标为不熟 <b>${weakArr.length}</b> 词
-          </p>
-          ${weakArr.length ? `
-            <div style="font-size:12px;color:var(--text-muted);">以下不熟词已自动同步到生词本，将在明日串文中复现：</div>
-            <div class="fc-weak-chips">${weakArr.map((w) => `<span class="fc-weak-chip">${esc(w.word)}</span>`).join("")}</div>
-          ` : `<div style="font-size:13px;color:#0d9488;font-weight:600;">本轮全部掌握</div>`}
-          <div class="fc-summary-btns">
-            ${isRound1 ? `<button class="btn btn-primary" id="btnFcNextRound">进入第 2 轮 · 听音盲选 →</button>` : `<button class="btn btn-primary" id="btnFcRestartAll">再来一轮综合巩固</button>`}
-            ${weakArr.length ? `<button class="btn btn-outline" id="btnFcDrillWeak">仅重刷这 ${weakArr.length} 个不熟词</button>` : ""}
-            ${weakArr.length ? `<button class="btn btn-outline" id="btnFcCopyWeak">复制不熟词发 AI</button>` : ""}
+        <div class="fc-card-shell fc-list-view">
+          <div class="fc-scroll">
+            <div class="fc-list-head">
+              <span class="fc-eyebrow">${isRound1 ? "第 1 轮 · 看词选义完成" : "第 2 轮 · 听音选义完成"}</span>
+              <div class="fc-summary-score">${acc}<small>%</small></div>
+              <p class="fc-list-sub">共 ${fc.pool.length} 词 · 一次答对 ${oneShot} · 需再巩固 ${weakArr.length}</p>
+            </div>
+            ${weakRows.length
+              ? `<div class="fc-rows-lbl">需再巩固 · 已同步生词本，明日串文复现</div><div class="fc-rows">${renderWordRowsHtml(weakRows)}</div>`
+              : `<div class="fc-rows-lbl is-ok">本轮全部一次答对</div>`}
+            <div class="fc-summary-btns">
+              ${isRound1
+                ? `<button type="button" class="fc-pill-btn is-primary" id="btnFcNextRound">进入第 2 轮 · 听音选义</button>`
+                : `<button type="button" class="fc-pill-btn is-primary" id="btnFcRestartAll">再来一轮</button>`}
+              ${weakArr.length ? `<button type="button" class="fc-pill-btn" id="btnFcDrillWeak">只刷这 ${weakArr.length} 个不熟词</button>` : ""}
+              ${weakArr.length ? `<button type="button" class="fc-pill-btn" id="btnFcCopyWeak">复制不熟词发 AI</button>` : ""}
+            </div>
           </div>
-        </div>
-      `;
+        </div>`;
     }
 
     function renderCurrentCard() {
       if (!fc.queue.length) {
-        $("fcProgressFill").style.width = "0%";
-        $("fcProgressText").textContent = "0 / 0";
-        stage.innerHTML = `<div class="fc-summary-card">
-          <p class="muted" style="margin:0;">当前范围下还没有可刷的词（切换上方「今日核心词」即可立即开始）。</p>
-          <button class="btn btn-primary btn-sm" id="btnFcFallbackToday">刷今日核心词</button>
-        </div>`;
+        fc.view = "summary";
+        updateProgressBar();
+        stage.innerHTML = `
+          <div class="fc-card-shell fc-list-view">
+            <div class="fc-list-head">
+              <span class="fc-eyebrow">暂无可刷的词</span>
+              <p class="fc-list-sub">当前范围下还没有词，可先刷今日核心词。</p>
+            </div>
+            <div class="fc-summary-btns">
+              <button type="button" class="fc-pill-btn is-primary" id="btnFcFallbackToday">刷今日核心词</button>
+            </div>
+          </div>`;
         return;
       }
       if (fc.cursor >= fc.queue.length) {
@@ -6535,7 +6663,10 @@
         return;
       }
 
+      fc.view = "question";
       fc.answered = false;
+      fc.attempt = 0;
+      fc.firstWrong = null;
       updateProgressBar();
       if (document.activeElement && typeof document.activeElement.blur === "function") {
         try { document.activeElement.blur(); } catch (e) { /* ignore */ }
@@ -6545,7 +6676,8 @@
       const encText = (info.totalSeen > 1 ? `复现第 ${info.totalSeen} 次` : "第 1 次见") + (info.weakMarks > 0 ? ` · 不熟 ×${info.weakMarks}` : "");
 
       const correctChoice = parseChoiceMeaning(item);
-      const bank = collectDistractorBank().filter((p) => p.cn !== correctChoice.cn && !p.cn.includes(correctChoice.cn.slice(0, 4)));
+      const itemLow = item.word.toLowerCase();
+      const bank = collectDistractorBank().filter((p) => p.cn !== correctChoice.cn && !p.cn.includes(correctChoice.cn.slice(0, 4)) && String(p.word || "").toLowerCase() !== itemLow);
       const distractors = shuffle(bank).slice(0, 3);
       while (distractors.length < 3) {
         distractors.push(parseChoiceMeaning(FALLBACK_DISTRACTORS[distractors.length % FALLBACK_DISTRACTORS.length]));
@@ -6559,7 +6691,7 @@
       const dotsHtml = `<span class="fc-mastery-dots" title="${esc(encText)}" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="${n <= masteryDots ? (info.status === "weak" ? "is-weak" : "is-lit") : ""}"></i>`).join("")}</span>`;
 
       stage.innerHTML = `
-        <div class="fc-card-shell">
+        <div class="fc-card-shell fc-q-view">
           <div class="fc-hero-head">
             ${isAudio ? `
               <div class="fc-audio-row">
@@ -6567,33 +6699,33 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
                 </button>
                 <div class="fc-audio-info">
-                  <div class="fc-audio-reveal" id="fcAudioReveal">听英音辨词</div>
-                  <div class="fc-audio-sub" id="fcAudioSub">点击左侧喇叭或按 Space 重播</div>
+                  <div class="fc-audio-reveal" id="fcAudioReveal">听音选义</div>
+                  <div class="fc-audio-sub" id="fcAudioSub">点喇叭或按 Space 重播</div>
                 </div>
+                ${dotsHtml}
               </div>
-              <p class="fc-hero-hint" id="fcHeroHint">先听音回想词义再选择，想不起来点「看答案」</p>
             ` : `
               <div class="fc-word-line">
-                <h2 class="fc-word-big">${esc(item.word)}</h2>
+                <h2 class="fc-word-big" data-fc-speak="${esc(item.word)}" title="点击朗读英音">${esc(item.word)}</h2>
                 ${dotsHtml}
-                <span class="fc-cat-tag">${esc(item.category)}</span>
               </div>
               <div class="fc-phonetic-row">
                 <button type="button" class="fc-uk-pill" id="btnFcPlayAudio" title="播放英音 (Space)">
-                  <span>英</span>
-                  ${SF_SPEAK}
+                  <span>英</span>${SF_SPEAK}
                 </button>
                 <span class="fc-phonetic-big">${esc(item.phonetic || "")}</span>
               </div>
-              <p class="fc-hero-hint" id="fcHeroHint">先回想词义再选择，想不起来点「看答案」</p>
             `}
+            <div class="fc-hint-slot" id="fcHintSlot">
+              <p class="fc-hero-hint" id="fcHeroHint">${isAudio ? "先听音回想词义再选择，想不起来「看答案」" : "先回想词义再选择，想不起来「看答案」"}</p>
+            </div>
           </div>
 
           <div class="fc-mid-slot" id="fcMidSlot">
             <div class="fc-choices" id="fcChoices">
               ${options.map((opt, idx) => `
                 <button type="button" class="fc-choice" data-fc-idx="${idx}">
-                  <span class="fc-choice-pos">${esc(opt.pos)}</span>
+                  ${opt.pos !== "释义" ? `<span class="fc-choice-pos">${esc(opt.pos)}</span>` : ""}
                   <span class="fc-choice-txt">${esc(opt.cn)}</span>
                   <span class="fc-choice-key">${idx + 1}</span>
                 </button>
@@ -6602,7 +6734,7 @@
           </div>
 
           <div class="fc-dock" id="fcDock">
-            <button type="button" class="fc-peek-btn" id="btnFcMarkWeak">
+            <button type="button" class="fc-text-btn" id="btnFcMarkWeak">
               <span>看答案</span>
               <i class="fc-peek-bar" aria-hidden="true"></i>
             </button>
@@ -6610,139 +6742,207 @@
         </div>
       `;
 
-      // Preload upcoming flashcard studio RP audio so every single card plays the same human voice instantly
       if (App && typeof App.preloadAudio === "function") {
         App.preloadAudio(item.word);
         if (fc.queue[fc.cursor + 1]) App.preloadAudio(fc.queue[fc.cursor + 1].word);
         if (fc.queue[fc.cursor + 2]) App.preloadAudio(fc.queue[fc.cursor + 2].word);
       }
-      // Auto-play British pronunciation on every new card
       setTimeout(() => App.speak(item.word, isAudio ? 0.88 : 0.94), 80);
     }
 
-    function renderAnswerDetailCard(item, opts) {
-      const { isRight, forcedWeak, wrongChoice } = opts;
-      const parsedMain = parseChoiceMeaning(item);
-      const statusCls = isRight ? "is-ok" : forcedWeak ? "is-peek" : "is-bad";
-      const statusText = isRight
-        ? "答对了"
-        : forcedWeak
-        ? "已看答案 · 稍后重测 & 明日复现"
-        : "记混了 · 已标不熟并安排重测";
+    // 不背单词核心机制：选错第 1 次 → 给出原声/雅思语境例句提示 → 再选一次
+    function showRetryHint(item) {
+      const slot = $("fcHintSlot");
+      if (!slot) return;
+      const isAudio = fc.mode === "audio";
+      let body = "";
+      let speakText = "";
+      let label = "看例句提示，再选一次";
+      if (item.example) {
+        body = isAudio ? maskWordInSentenceHtml(item.example, item.word) : highlightWordInSentenceHtml(item.example, item.word, item.word);
+        speakText = item.example;
+      } else if (item.enDef) {
+        label = "看英文释义，再选一次";
+        body = esc(item.enDef);
+        speakText = item.enDef;
+      } else if (Array.isArray(item.collocations) && item.collocations.length) {
+        label = "看常见搭配，再选一次";
+        body = item.collocations.slice(0, 2).map((c) => esc(c)).join(" · ");
+      } else if (Array.isArray(item.synonyms) && item.synonyms.length) {
+        label = "看近义词提示，再选一次";
+        body = item.synonyms.slice(0, 3).map((s) => esc(s.en)).join(" / ");
+      } else {
+        label = "再想一想，还有一次机会";
+      }
+      slot.innerHTML = `
+        <div class="fc-hint-card">
+          <div class="fc-hint-lbl">
+            <span>${label}</span>
+            ${speakText ? `<button type="button" class="fc-ex-speak" data-fc-speak="${esc(speakText)}" aria-label="朗读例句提示">${SF_SPEAK}</button>` : ""}
+          </div>
+          ${body ? `<div class="fc-hint-en">${body}</div>` : ""}
+        </div>`;
+    }
 
-      const wrongLine = !isRight && !forcedWeak && wrongChoice
-        ? `<div class="fc-ans-wrong-note">你选了：<span>${esc(wrongChoice.pos)} ${esc(wrongChoice.cn)}</span></div>`
+    function renderDetailView(item, opts) {
+      fc.view = "detail";
+      const { status, wrongChoice } = opts;
+      const meta = FC_STATUS[status] || FC_STATUS.ok;
+      const main = parseChoiceMeaning(item, true);
+      const info = App.getWordEncounterStats ? App.getWordEncounterStats(item.word, item.forms || []) : { totalSeen: 1, weakMarks: 0, status: "learning" };
+      const masteryDots = info.status === "mastered" ? 3 : info.status === "weak" ? 1 : (info.totalSeen > 1 ? 2 : 1);
+      const dotsHtml = `<span class="fc-mastery-dots" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="${n <= masteryDots ? (info.status === "weak" ? "is-weak" : "is-lit") : ""}"></i>`).join("")}</span>`;
+      updateProgressBar();
+
+      const wrongLine = wrongChoice
+        ? `<div class="fc-d-wrong">刚才选的「${esc(wrongChoice.cn)}」${wrongChoice.word ? `是 <b>${esc(wrongChoice.word)}</b> 的意思` : "不是这个词的意思"}</div>`
         : "";
 
-      const sensesList = Array.isArray(item.senses) && item.senses.length
-        ? `<div class="fc-ans-senses">${item.senses.map((s) => `<div class="fc-ans-sense">${esc(s)}</div>`).join("")}</div>`
+      const sensesHtml = Array.isArray(item.senses) && item.senses.length
+        ? `<div class="fc-d-senses">${item.senses.slice(0, 4).map((s) => `<div class="fc-d-sense">${esc(s)}</div>`).join("")}</div>`
         : "";
 
-      const enDefLine = item.enDef
-        ? `<div class="fc-ans-endef">${esc(item.enDef)}</div>`
-        : "";
+      const exBlock = item.example ? `
+        <section class="fc-d-sec">
+          <div class="fc-d-lbl">
+            <span>例句</span>
+            <button type="button" class="fc-ex-speak" data-fc-speak="${esc(item.example)}" title="朗读例句" aria-label="朗读例句">${SF_SPEAK}</button>
+          </div>
+          <div class="fc-d-ex">
+            <div class="fc-d-ex-en">${highlightWordInSentenceHtml(item.example, item.word, item.word)}</div>
+            ${item.exampleCn ? `<div class="fc-d-ex-cn">${esc(item.exampleCn)}</div>` : ""}
+          </div>
+        </section>` : "";
 
-      const synBlock = Array.isArray(item.synonyms) && item.synonyms.length
-        ? `
-          <div class="fc-ans-sec">
-            <div class="fc-ans-sec-lbl">高频同义替换 <small>点击可朗读</small></div>
-            <div class="fc-ans-chips">
-              ${item.synonyms.slice(0, 6).map((s) => `
-                <button type="button" class="fc-syn-chip" data-fc-speak="${esc(s.en)}">
-                  <b>${esc(s.en)}</b>${s.cn ? `<span>${esc(s.cn)}</span>` : ""}
-                </button>
-              `).join("")}
-            </div>
-          </div>`
-        : "";
+      const collocBlock = Array.isArray(item.collocations) && item.collocations.length ? `
+        <section class="fc-d-sec">
+          <div class="fc-d-lbl"><span>常用搭配</span></div>
+          <div class="fc-ans-collocs">${item.collocations.slice(0, 5).map((c) => `<span class="fc-colloc-pill">${esc(c)}</span>`).join("")}</div>
+        </section>` : "";
 
-      const collocBlock = Array.isArray(item.collocations) && item.collocations.length
-        ? `
-          <div class="fc-ans-sec">
-            <div class="fc-ans-sec-lbl">高频搭配</div>
-            <div class="fc-ans-collocs">
-              ${item.collocations.slice(0, 4).map((c) => `<span class="fc-colloc-pill">${esc(c)}</span>`).join("")}
-            </div>
-          </div>`
-        : "";
+      const synBlock = Array.isArray(item.synonyms) && item.synonyms.length ? `
+        <section class="fc-d-sec">
+          <div class="fc-d-lbl"><span>同义替换</span><small>点击朗读</small></div>
+          <div class="fc-ans-chips">
+            ${item.synonyms.slice(0, 6).map((s) => `
+              <button type="button" class="fc-syn-chip" data-fc-speak="${esc(s.en)}"><b>${esc(s.en)}</b>${s.cn ? `<span>${esc(s.cn)}</span>` : ""}</button>
+            `).join("")}
+          </div>
+        </section>` : "";
 
-      const exBlock = item.example
-        ? `
-          <div class="fc-ans-sec">
-            <div class="fc-ans-sec-head">
-              <span class="fc-ans-sec-lbl">雅思语境例句</span>
-              <button type="button" class="fc-ex-speak" data-fc-speak="${esc(item.example)}" title="朗读例句" aria-label="朗读例句">${SF_SPEAK}</button>
-            </div>
-            <div class="fc-ans-ex-en">${highlightWordInSentenceHtml(item.example, item.word, item.word)}</div>
-            ${item.exampleCn ? `<div class="fc-ans-ex-cn">${esc(item.exampleCn)}</div>` : ""}
-          </div>`
-        : "";
+      const tipBlock = item.tip ? `
+        <section class="fc-d-sec">
+          <div class="fc-d-lbl"><span>助记</span></div>
+          <div class="fc-d-tip">${esc(item.tip)}</div>
+        </section>` : "";
 
       const occHtml = renderOccPillsHtml(item.word, item.forms);
-      const tipBlock = item.tip
-        ? `<div class="fc-ans-tip">${esc(item.tip)}</div>`
-        : "";
+      const occBlock = occHtml ? `
+        <section class="fc-d-sec">
+          <div class="fc-d-lbl"><span>剑桥真题出现</span></div>
+          <div class="fc-ans-occ">${occHtml}</div>
+        </section>` : "";
 
-      return `
-        <div class="fc-answer-card">
-          <div class="fc-ans-status-row ${statusCls}">
-            <i class="fc-status-dot" aria-hidden="true"></i>
-            <strong>${statusText}</strong>
+      const nextBarCls = status === "ok" ? "is-ok" : status === "retry" ? "is-retry" : "";
+
+      stage.innerHTML = `
+        <div class="fc-card-shell fc-detail-view">
+          <div class="fc-scroll" id="fcMidSlot">
+            <div class="fc-d-hero">
+              <div class="fc-word-line">
+                <h2 class="fc-word-big" data-fc-speak="${esc(item.word)}" title="点击朗读英音">${esc(item.word)}</h2>
+                ${dotsHtml}
+                <span class="fc-d-status ${meta.cls}" id="fcDetailStatus"><i aria-hidden="true"></i>${meta.text}</span>
+              </div>
+              <div class="fc-phonetic-row">
+                <button type="button" class="fc-uk-pill" id="btnFcPlayAudio" title="播放英音 (Space)"><span>英</span>${SF_SPEAK}</button>
+                <span class="fc-phonetic-big">${esc(item.phonetic || "")}</span>
+                ${item.category ? `<span class="fc-cat-tag">${esc(item.category)}</span>` : ""}
+              </div>
+            </div>
+            ${wrongLine}
+            <section class="fc-d-sec fc-d-meaning">
+              <div class="fc-d-mean">
+                ${main.pos !== "释义" ? `<span class="fc-d-pos">${esc(main.pos)}</span>` : ""}
+                <span class="fc-d-cn">${esc(main.cn)}</span>
+              </div>
+              ${item.enDef ? `<div class="fc-d-endef">${esc(item.enDef)}</div>` : ""}
+              ${sensesHtml}
+            </section>
+            ${exBlock}
+            ${collocBlock}
+            ${synBlock}
+            ${tipBlock}
+            ${occBlock}
           </div>
-          ${wrongLine}
-          <div class="fc-ans-meaning-block">
-            <span class="fc-ans-pos">${esc(parsedMain.pos)}</span>
-            <div class="fc-ans-cn">${esc(item.cn || parsedMain.cn)}</div>
-            ${enDefLine}
-            ${sensesList}
+          <div class="fc-dock ${status === "ok" ? "is-split" : ""}" id="fcDock">
+            ${status === "ok" ? `
+              <button type="button" class="fc-text-btn is-muted" id="btnFcLateWeak">
+                <span>记错了</span>
+                <i class="fc-peek-bar is-soft" aria-hidden="true"></i>
+              </button>
+            ` : ""}
+            <button type="button" class="fc-text-btn ${nextBarCls}" id="btnFcNextCard">
+              <span>下一个</span>
+              <i class="fc-peek-bar" aria-hidden="true"></i>
+            </button>
           </div>
-          ${synBlock}
-          ${collocBlock}
-          ${exBlock}
-          ${tipBlock}
-          ${occHtml ? `<div class="fc-ans-occ">${occHtml}</div>` : ""}
         </div>
       `;
+      if (fc.mode === "audio") setTimeout(() => App.speak(item.word, 0.94), 60);
     }
 
     function handleAnswer(chosenIdx, forcedWeak = false) {
-      if (fc.answered || fc.cursor >= fc.queue.length) return;
+      if (fc.view !== "question" || fc.answered || fc.cursor >= fc.queue.length) return;
+      const item = fc.queue[fc.cursor];
+      const btns = Array.from(stage.querySelectorAll(".fc-choice"));
+      if (!forcedWeak && chosenIdx >= 0 && btns[chosenIdx] && btns[chosenIdx].disabled) return;
+      const isRight = !forcedWeak && chosenIdx === fc.correctIdx;
+
+      // First wrong pick: mark it red, show example hint, allow one more try
+      if (!forcedWeak && !isRight && fc.attempt === 0 && chosenIdx >= 0) {
+        fc.attempt = 1;
+        fc.firstWrong = fc.currentChoices[chosenIdx];
+        const b = btns[chosenIdx];
+        if (b) {
+          b.disabled = true;
+          b.classList.add("is-wrong");
+        }
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          try { document.activeElement.blur(); } catch (e) { /* ignore */ }
+        }
+        showRetryHint(item);
+        return;
+      }
+
       fc.answered = true;
       if (document.activeElement && typeof document.activeElement.blur === "function") {
         try { document.activeElement.blur(); } catch (e) { /* ignore */ }
       }
-      const item = fc.queue[fc.cursor];
-      const isRight = !forcedWeak && chosenIdx === fc.correctIdx;
-      const wrongChoice = !isRight && !forcedWeak && chosenIdx >= 0 ? fc.currentChoices[chosenIdx] : null;
+      const cleanRight = isRight && fc.attempt === 0;
+      const status = cleanRight ? "ok" : isRight ? "retry" : (forcedWeak && fc.attempt === 0) ? "peek" : "bad";
+      const wrongChoice = !isRight && !forcedWeak && chosenIdx >= 0 ? fc.currentChoices[chosenIdx] : fc.firstWrong;
       const cardCursor = fc.cursor;
 
-      const btns = Array.from(stage.querySelectorAll(".fc-choice"));
       btns.forEach((b, i) => {
         b.disabled = true;
         if (i === fc.correctIdx) b.classList.add("is-correct");
         else if (i === chosenIdx && !isRight) b.classList.add("is-wrong");
-        else b.classList.add("is-dimmed");
+        else if (!b.classList.contains("is-wrong")) b.classList.add("is-dimmed");
       });
 
-      // Reveal word spelling cleanly inside the fixed hero area in audio mode
       const audioReveal = $("fcAudioReveal");
-      if (audioReveal) {
-        audioReveal.innerHTML = `<strong class="fc-reveal-word">${esc(item.word)}</strong>`;
-      }
+      if (audioReveal) audioReveal.innerHTML = `<strong class="fc-reveal-word">${esc(item.word)}</strong>`;
       const audioSub = $("fcAudioSub");
-      if (audioSub && item.phonetic) {
-        audioSub.textContent = item.phonetic;
-      }
-      const heroHint = $("fcHeroHint");
-      if (heroHint) heroHint.classList.add("is-muted-out");
+      if (audioSub && item.phonetic) audioSub.textContent = item.phonetic;
 
-      if (isRight) {
-        fc.rightCount++;
-        if (fc.mode === "audio" && !fc.weakWords.has(item.word.toLowerCase()) && App.markWordMastered) {
+      const key = item.word.toLowerCase();
+      if (cleanRight) {
+        if (!fc.sessionLog.has(key)) fc.rightCount++;
+        if (fc.mode === "audio" && !fc.weakWords.has(key) && App.markWordMastered) {
           App.markWordMastered(item, { fromQuiz: true, silent: true });
         }
       } else {
-        const key = item.word.toLowerCase();
         fc.weakWords.set(key, item);
         if (App.markWordWeak) App.markWordWeak(item, { fromQuiz: true, silent: true });
         if (!fc.requeuedOnce.has(key)) {
@@ -6751,35 +6951,14 @@
           fc.queue.splice(insertAt, 0, item);
         }
       }
-
+      logResult(item, status);
       updateProgressBar();
 
-      const revealInsight = () => {
-        if (fc.cursor !== cardCursor || !fc.answered) return;
-        const mid = $("fcMidSlot");
-        if (mid) {
-          mid.innerHTML = renderAnswerDetailCard(item, { isRight, forcedWeak, wrongChoice });
-          mid.scrollTop = 0;
-        }
-        const dock = $("fcDock");
-        if (dock) {
-          dock.innerHTML = `
-            <div class="fc-dock-actions">
-              ${isRight
-                ? `<button type="button" class="fc-dock-sub-btn" id="btnFcLateWeak">记错了 · 标不熟</button>`
-                : `<button type="button" class="fc-dock-sub-btn" id="btnFcReplayDock">再听一遍</button>`}
-              <button type="button" class="fc-dock-btn is-primary" id="btnFcNextCard">下一词 →</button>
-            </div>
-          `;
-        }
-      };
-
-      // Instant reveal on "看答案"; snappy 220ms green/red choice confirmation before showing full insight card
-      if (forcedWeak) {
-        revealInsight();
-      } else {
-        setTimeout(revealInsight, 220);
-      }
+      const delay = status === "peek" ? 0 : cleanRight ? 280 : 500;
+      setTimeout(() => {
+        if (fc.cursor !== cardCursor || !fc.answered || fc.view !== "question") return;
+        renderDetailView(item, { status, wrongChoice });
+      }, delay);
     }
 
     function syncFcBodyLock() {
@@ -6806,16 +6985,21 @@
     if ($("btnFcScopeMenu")) {
       $("btnFcScopeMenu").addEventListener("click", (e) => {
         e.stopPropagation();
-        const menu = $("fcScopePills");
-        if (!menu) return;
-        const willOpen = menu.classList.contains("hidden");
-        menu.classList.toggle("hidden", !willOpen);
-        $("btnFcScopeMenu").setAttribute("aria-expanded", willOpen ? "true" : "false");
+        toggleFcScopeMenu();
+      });
+    }
+    if ($("btnFcModeQuick")) {
+      $("btnFcModeQuick").addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleFcScopeMenu();
       });
     }
     document.addEventListener("click", (e) => {
       const wrap = $("fcScopeWrap");
-      if (wrap && !wrap.contains(e.target)) closeFcScopeMenu();
+      const quick = $("btnFcModeQuick");
+      if (wrap && !wrap.contains(e.target) && (!quick || !quick.contains(e.target))) {
+        closeFcScopeMenu();
+      }
     });
 
     if ($("btnFcPrev")) {
@@ -6826,15 +7010,36 @@
       });
     }
 
+    if ($("btnFcStar")) {
+      $("btnFcStar").addEventListener("click", () => {
+        if (fc.cursor >= fc.queue.length || (fc.view !== "question" && fc.view !== "detail")) return;
+        const item = fc.queue[fc.cursor];
+        const key = item.word.toLowerCase();
+        const wasStarred = isItemStarred(item);
+        if (App.markWordWeak) App.markWordWeak(item, { fromQuiz: false, silent: true });
+        if (wasStarred) {
+          fc.weakWords.delete(key);
+          App.toast(`已取消「${item.word}」生词收藏`);
+        } else {
+          fc.weakWords.set(key, item);
+          App.toast(`已收藏「${item.word}」到生词本 · 明日复现`);
+        }
+        updateProgressBar();
+      });
+    }
+
     if ($("btnFcQuickMaster")) {
       $("btnFcQuickMaster").addEventListener("click", () => {
-        if (fc.cursor >= fc.queue.length) return;
+        if (fc.cursor >= fc.queue.length || fc.view === "group" || fc.view === "summary") return;
         const item = fc.queue[fc.cursor];
-        fc.rightCount++;
+        if (fc.view === "question") {
+          const key = item.word.toLowerCase();
+          if (!fc.sessionLog.has(key)) fc.rightCount++;
+          logResult(item, "ok");
+        }
         if (App.markWordMastered) App.markWordMastered(item, { fromQuiz: true, silent: true });
         App.toast(`已标熟「${item.word}」`);
-        fc.cursor++;
-        renderCurrentCard();
+        goNext();
       });
     }
 
@@ -6848,6 +7053,7 @@
     $("fcModePills").addEventListener("click", (e) => {
       const b = e.target.closest("[data-fc-mode]");
       if (!b) return;
+      closeFcScopeMenu();
       startSession(fc.scope, b.dataset.fcMode);
     });
 
@@ -6857,13 +7063,14 @@
         App.speak(speakTrigger.dataset.fcSpeak, 0.94);
         return;
       }
-      const playBtn = e.target.closest("#btnFcPlayAudio, #btnFcReplayDock");
+      const playBtn = e.target.closest("#btnFcPlayAudio");
       if (playBtn && fc.queue[fc.cursor]) {
         App.speak(fc.queue[fc.cursor].word, fc.mode === "audio" ? 0.88 : 0.94);
         return;
       }
       const choiceBtn = e.target.closest("[data-fc-idx]");
       if (choiceBtn) {
+        if (choiceBtn.disabled) return;
         handleAnswer(Number(choiceBtn.dataset.fcIdx), false);
         return;
       }
@@ -6873,18 +7080,39 @@
       }
       if (e.target.closest("#btnFcLateWeak") && fc.queue[fc.cursor]) {
         const it = fc.queue[fc.cursor];
-        fc.weakWords.set(it.word.toLowerCase(), it);
-        if (App.markWordWeak) App.markWordWeak(it, { fromQuiz: true, silent: false });
+        const key = it.word.toLowerCase();
+        if (fc.weakWords.has(key)) return;
+        fc.weakWords.set(key, it);
+        fc.rightCount = Math.max(0, fc.rightCount - 1);
+        if (App.markWordWeak) App.markWordWeak(it, { fromQuiz: true, silent: true });
+        const rec = fc.sessionLog.get(key);
+        if (rec) { rec.first = "late"; rec.last = "late"; }
+        const gi = fc.groupLog.findIndex((r) => r.key === key);
+        if (gi >= 0) fc.groupLog[gi].status = "late";
+        if (!fc.requeuedOnce.has(key)) {
+          fc.requeuedOnce.add(key);
+          fc.queue.splice(Math.min(fc.queue.length, fc.cursor + 4), 0, it);
+        }
         updateProgressBar();
+        const statusEl = $("fcDetailStatus");
+        if (statusEl) {
+          statusEl.className = "fc-d-status is-bad";
+          statusEl.innerHTML = `<i aria-hidden="true"></i>${FC_STATUS.late.text}`;
+        }
         const lateBtn = $("btnFcLateWeak");
         if (lateBtn) {
-          lateBtn.textContent = "已标为不熟";
+          lateBtn.innerHTML = `<span>已标不熟</span><i class="fc-peek-bar is-soft" aria-hidden="true"></i>`;
           lateBtn.disabled = true;
         }
+        const nextBtn = $("btnFcNextCard");
+        if (nextBtn) nextBtn.classList.remove("is-ok", "is-retry");
         return;
       }
       if (e.target.closest("#btnFcNextCard")) {
-        fc.cursor++;
+        goNext();
+        return;
+      }
+      if (e.target.closest("#btnFcContinue")) {
         renderCurrentCard();
         return;
       }
@@ -6920,18 +7148,39 @@
       if (modal.classList.contains("hidden")) return;
       const tag = (e.target.tagName || "").toLowerCase();
       if (tag === "input" || tag === "textarea") return;
-      if (["1", "2", "3", "4"].includes(e.key) && !fc.answered) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Escape") {
+        const menu = $("fcMoreMenu");
+        if (menu && !menu.classList.contains("hidden")) {
+          e.preventDefault();
+          closeFcScopeMenu();
+          return;
+        }
+        e.preventDefault();
+        modal.classList.add("hidden");
+        syncFcBodyLock();
+        return;
+      }
+      if (fc.view === "question" && ["1", "2", "3", "4"].includes(e.key) && !fc.answered) {
         e.preventDefault();
         handleAnswer(Number(e.key) - 1, false);
-      } else if (e.key === " " && fc.queue[fc.cursor]) {
+      } else if (e.key === " " && fc.queue[fc.cursor] && (fc.view === "question" || fc.view === "detail")) {
         e.preventDefault();
         App.speak(fc.queue[fc.cursor].word, fc.mode === "audio" ? 0.88 : 0.94);
-      } else if ((e.key === "w" || e.key === "W") && !fc.answered) {
+      } else if ((e.key === "w" || e.key === "W") && fc.view === "question" && !fc.answered) {
         e.preventDefault();
         handleAnswer(-1, true);
-      } else if (e.key === "Enter" && fc.answered) {
+      } else if (e.key === "Enter" || e.key === "ArrowRight") {
+        if (fc.view === "detail") {
+          e.preventDefault();
+          goNext();
+        } else if (fc.view === "group") {
+          e.preventDefault();
+          renderCurrentCard();
+        }
+      } else if (e.key === "ArrowLeft" && fc.cursor > 0) {
         e.preventDefault();
-        fc.cursor++;
+        fc.cursor--;
         renderCurrentCard();
       }
     });
