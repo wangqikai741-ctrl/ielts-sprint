@@ -1266,11 +1266,52 @@
     applyingCloud: false,
     pushing: false,
     pushTimer: null,
-    pendingAuth: null
+    pendingAuth: null,
+    dedupedOnce: false,
+    deduping: false
   };
+
+  function hashString36(str) {
+    let h1 = 0x811c9dc5;
+    let h2 = 0xdeadbeef;
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = Math.imul(h2 ^ c, 0x85ebca6b);
+    }
+    return (h1 >>> 0).toString(36).padStart(7, "0") + (h2 >>> 0).toString(36).padStart(7, "0");
+  }
+
+  function buildHardwareFingerprint() {
+    const ua = navigator.userAgent || "";
+    const plat = String(navigator.platform || "").trim();
+    const isIpad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    const isIphone = /iPhone/i.test(ua);
+    const isAndroid = /Android/i.test(ua);
+    const isMac = !isIpad && !isIphone && (/Mac/i.test(plat) || /Macintosh/i.test(ua));
+    const isWin = /Win/i.test(plat) || /Windows/i.test(ua);
+    const cls = isIphone ? "iPhone" : isIpad ? "iPad" : isAndroid ? "Android" : isMac ? "Mac" : isWin ? "Windows" : "Device";
+    const sw = Math.round(Number(window.screen && window.screen.width) || 0);
+    const sh = Math.round(Number(window.screen && window.screen.height) || 0);
+    const w = Math.min(sw, sh);
+    const h = Math.max(sw, sh);
+    const dpr = Math.round(Number(window.devicePixelRatio || 1) * 10);
+    return `${cls}|${w}x${h}@${dpr}|${plat}`;
+  }
+
+  function getHardwareDeviceId() {
+    return "dev_hw_" + hashString36(buildHardwareFingerprint());
+  }
 
   let fallbackDeviceId = null;
   function getDeviceId() {
+    // Mobile (iOS Safari vs Home Screen PWA / private tab / ITP eviction) uses a stable hardware ID
+    // so the exact same physical phone never creates multiple online device slots.
+    if (!isCurrentDeviceDesktop()) {
+      const hwId = getHardwareDeviceId();
+      try { localStorage.setItem(DEVICE_ID_KEY, hwId); } catch (e) { /* ignore */ }
+      return hwId;
+    }
     try {
       let id = localStorage.getItem(DEVICE_ID_KEY);
       if (id && id.length >= 8) return id;
@@ -1285,6 +1326,12 @@
       }
       return fallbackDeviceId;
     }
+  }
+
+  function getActiveDeviceId() {
+    const sess = getCloudSession();
+    if (sess && sess.deviceId) return sess.deviceId;
+    return getDeviceId();
   }
 
   const DEVICE_LABEL_KEY = "bandup_device_label_v1";
@@ -1769,6 +1816,7 @@
     return {
       label: detectBaseDeviceLabel(),
       customNamed: Boolean(getCustomDeviceLabel()),
+      hwKey: buildHardwareFingerprint(),
       deviceType: sp.deviceType,
       os: sp.os,
       chip: sp.chip,
@@ -1791,11 +1839,11 @@
   function syncMyDeviceProfile(forcePush = false) {
     const st = S();
     if (!st.deviceProfiles || typeof st.deviceProfiles !== "object") st.deviceProfiles = {};
-    const myId = getDeviceId();
+    const myId = getActiveDeviceId();
     const next = buildMyDeviceProfile();
     const prev = st.deviceProfiles[myId];
     const keys = [
-      "label", "customNamed", "deviceType", "os", "chip", "browser",
+      "label", "customNamed", "hwKey", "deviceType", "os", "chip", "browser",
       "isPwa", "screen", "region", "ipMasked", "isp", "geoCc",
       "tzLabel", "proxyMismatch", "isDesktop"
     ];
@@ -1808,6 +1856,86 @@
         updateLaunchSplashMeta();
       }
     }
+  }
+
+  function isSamePhysicalDeviceRow(devRow, myId, myProf, profiles) {
+    if (!devRow || !devRow.device_id || devRow.device_id === myId) return false;
+    const otherProf = (profiles && profiles[devRow.device_id]) || null;
+    if (otherProf && otherProf.hwKey && myProf.hwKey && otherProf.hwKey === myProf.hwKey) {
+      return true;
+    }
+    const rawName = String(devRow.device_name || "");
+    const otherIsDesktop = otherProf ? !!otherProf.isDesktop : isDesktopDeviceName(rawName);
+    if (!myProf.isDesktop) {
+      if (otherIsDesktop) return false;
+      const myType = String(myProf.deviceType || "").toLowerCase();
+      const otherType = String((otherProf && otherProf.deviceType) || "").toLowerCase();
+      const sameType = otherType
+        ? otherType === myType
+        : Boolean(myType && rawName.toLowerCase().includes(myType));
+      if (!sameType) return false;
+      if (otherProf && otherProf.screen && myProf.screen) {
+        return otherProf.screen === myProf.screen;
+      }
+      return true;
+    }
+    if (otherProf && otherProf.isDesktop) {
+      return Boolean(
+        otherProf.deviceType &&
+        otherProf.deviceType === myProf.deviceType &&
+        otherProf.screen &&
+        otherProf.screen === myProf.screen &&
+        (otherProf.chip || "") === (myProf.chip || "") &&
+        (otherProf.tzLabel || "") === (myProf.tzLabel || "")
+      );
+    }
+    return false;
+  }
+
+  async function cleanupSameDeviceDuplicates({ force = false, silent = false } = {}) {
+    if (cloudState.deduping) return 0;
+    if (!force && cloudState.dedupedOnce) return 0;
+    const sess = getCloudSession();
+    if (!sess || !Array.isArray(cloudState.devices) || cloudState.devices.length <= 1) {
+      cloudState.dedupedOnce = true;
+      return 0;
+    }
+    const myId = sess.deviceId;
+    const myProf = buildMyDeviceProfile();
+    const profiles = (S().deviceProfiles && typeof S().deviceProfiles === "object") ? S().deviceProfiles : {};
+    const dups = cloudState.devices.filter((d) => isSamePhysicalDeviceRow(d, myId, myProf, profiles));
+    cloudState.dedupedOnce = true;
+    if (!dups.length) return 0;
+
+    cloudState.deduping = true;
+    let kicked = 0;
+    try {
+      for (const d of dups) {
+        try {
+          const res = await sbRpc("bandup_kick", {
+            p_device_id: sess.deviceId,
+            p_token: sess.token,
+            p_target_device_id: d.device_id
+          });
+          if (res && res.ok) {
+            kicked++;
+            if (Array.isArray(res.devices)) cloudState.devices = res.devices;
+            if (S().deviceProfiles && S().deviceProfiles[d.device_id]) {
+              delete S().deviceProfiles[d.device_id];
+            }
+          }
+        } catch (e) { /* best-effort */ }
+      }
+      if (kicked > 0) {
+        App.save();
+        renderOnlineDevices();
+        setCloudUiStatus(cloudState.status);
+        if (!silent) App.toast(`已自动合并本机 ${kicked} 条重复登录记录`);
+      }
+    } finally {
+      cloudState.deduping = false;
+    }
+    return kicked;
   }
 
   function deviceIconSvg(name = "", deviceType = "") {
@@ -1953,7 +2081,7 @@
   function renderOnlineDevices() {
     const listEl = $("cloudDeviceList");
     if (!listEl) return;
-    const myId = getDeviceId();
+    const myId = getActiveDeviceId();
     const myIsMaster = isCurrentDeviceDesktop();
     const profiles = (S().deviceProfiles && typeof S().deviceProfiles === "object") ? S().deviceProfiles : {};
     const devs = Array.isArray(cloudState.devices) ? [...cloudState.devices] : [];
@@ -1977,8 +2105,8 @@
     const roleHint = $("cloudDeviceRoleHint");
     if (roleHint) {
       roleHint.textContent = myIsMaster
-        ? "当前为电脑主控端：可强制下线任意其他设备，亦可自定义本机名称（最多 4 台在线）。"
-        : "当前为移动端视图：默认电脑端为主控端，如需强制下线其他设备请在电脑端操作。";
+        ? "当前为电脑主控端：可管理全部在线设备；同一台手机在网页与主屏幕已自动合并为 1 个名额（最多 4 台在线）。"
+        : "同一台手机在 Safari 与主屏幕 Web App 已自动合并为 1 个名额，可移除其他移动端会话；电脑主控端需在电脑端管理。";
     }
 
     if (!devs.length) {
@@ -2048,9 +2176,9 @@
               ${
                 isSelf
                   ? `<button type="button" class="device-rename-btn" data-rename-self="1" title="修改此设备显示名称">重命名</button>`
-                  : myIsMaster
-                    ? `<button class="btn btn-sm btn-danger-ghost" data-kick-device="${esc(d.device_id)}">强制下线</button>`
-                    : `<span class="device-readonly-note">${isMaster ? "主控端" : "仅电脑端管理"}</span>`
+                  : (myIsMaster || !isMaster)
+                    ? `<button class="btn btn-sm btn-danger-ghost" data-kick-device="${esc(d.device_id)}" data-kick-master="${isMaster ? "1" : "0"}">强制下线</button>`
+                    : `<span class="device-readonly-note">主控端</span>`
               }
             </div>
           </div>`;
@@ -2062,6 +2190,7 @@
     clearTimeout(cloudState.pushTimer);
     cloudState.pushTimer = null;
     cloudState.devices = [];
+    cloudState.dedupedOnce = false;
     clearCloudSession();
     setCloudUiStatus("offline", "当前设备登录状态已失效");
     App.closeAllModals();
@@ -2110,6 +2239,9 @@
 
       setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
       if (!silent) App.toast("已从云端拉取最新学习进度");
+      if (!cloudState.dedupedOnce) {
+        cleanupSameDeviceDuplicates({ force: false, silent: false });
+      }
       return true;
     } catch (e) {
       setCloudUiStatus("offline", "网络波动，待恢复后自动同步");
@@ -2186,6 +2318,10 @@
         return;
       }
       cloudState.devices = Array.isArray(res.devices) ? res.devices : [];
+      if (S().deviceProfiles && S().deviceProfiles[targetDeviceId]) {
+        delete S().deviceProfiles[targetDeviceId];
+        App.save();
+      }
       renderOnlineDevices();
       setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
       App.toast("已将该设备移出在线列表");
@@ -2200,6 +2336,7 @@
     cloudState.pushTimer = null;
     clearCloudSession();
     cloudState.devices = [];
+    cloudState.dedupedOnce = false;
     setCloudUiStatus("idle");
     if (!sess) return;
     try {
@@ -2596,11 +2733,14 @@
           setTimeout(() => {
             unlockGate(false);
             syncMyDeviceProfile();
-            App.toast(
-              kickOldest
-                ? `Welcome back, Kai · 已替换最早设备 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})`
-                : `Welcome back, Kai · 云端已同步 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})`
-            );
+            cleanupSameDeviceDuplicates({ force: true, silent: true }).then((merged) => {
+              const tail = merged > 0 ? ` · 已自动合并 ${merged} 条旧记录` : "";
+              App.toast(
+                kickOldest
+                  ? `Welcome back, Kai · 已替换最早设备 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
+                  : `Welcome back, Kai · 云端已同步 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
+              );
+            });
           }, 280);
           return;
         }
@@ -2720,7 +2860,7 @@
     if (btnKickAll) {
       btnKickAll.addEventListener("click", async () => {
         if (!isCurrentDeviceDesktop()) return App.toast("仅电脑主控端可强制下线其他设备");
-        const myId = getDeviceId();
+        const myId = getActiveDeviceId();
         const others = (cloudState.devices || []).filter((d) => d.device_id !== myId);
         if (!others.length) return App.toast("目前没有其他在线设备");
         if (!confirm(`确定强制下线其余 ${others.length} 台设备吗？下线后它们需要重新输入密码登录。`)) return;
@@ -2750,7 +2890,8 @@
         }
         const btn = e.target.closest("[data-kick-device]");
         if (!btn) return;
-        if (!isCurrentDeviceDesktop()) return App.toast("仅电脑主控端可强制下线其他设备");
+        const targetIsMaster = btn.dataset.kickMaster === "1";
+        if (!isCurrentDeviceDesktop() && targetIsMaster) return App.toast("电脑主控端需在电脑端管理");
         if (!confirm("确定强制这台设备立即下线？下线后该设备需要重新输入账号密码登录。")) return;
         cloudKick(btn.dataset.kickDevice);
       });
