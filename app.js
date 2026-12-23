@@ -39,8 +39,13 @@
         days.unshift(structuredClone(initDay));
         return;
       }
-      // Migrate rebased Day 1 start date (2026-11-23 -> 2026-12-13) without touching user progress
-      if (initDay.id === "day1" && (existing.date === "2026-11-23" || String(existing.label || "").includes("(11-23)"))) {
+      // Migrate rebased Day 1 start date (2026-11-23 / 2026-12-13 -> 2026-12-22) without touching user progress
+      if (initDay.id === "day1" && (
+        existing.date === "2026-11-23" ||
+        existing.date === "2026-12-13" ||
+        String(existing.label || "").includes("(11-23)") ||
+        String(existing.label || "").includes("(12-13)")
+      )) {
         existing.date = initDay.date;
         existing.label = initDay.label;
       }
@@ -73,13 +78,19 @@
           ? parsed.speakingTopics
           : structuredClone(window.IELTS_INITIAL_DATA.speakingTopics);
         (window.IELTS_INITIAL_DATA.speakingTopics || []).forEach((initSp) => {
-          if (!speakingTopics.some((s) => s.id === initSp.id)) {
+          const existingSp = speakingTopics.find((s) => s.id === initSp.id);
+          if (!existingSp) {
             speakingTopics.unshift(structuredClone(initSp));
+          } else if (initSp.dayId && !existingSp.dayId) {
+            existingSp.dayId = initSp.dayId;
           }
         });
+        const migratedExamDate = (!parsed.examDate || parsed.examDate === "2027-01-20")
+          ? window.IELTS_INITIAL_DATA.examDate
+          : parsed.examDate;
         return {
           ...parsed, // keep extra module fields (writings, examTracker, etc.)
-          examDate: parsed.examDate || window.IELTS_INITIAL_DATA.examDate,
+          examDate: migratedExamDate,
           days,
           vocabBook: Array.isArray(parsed.vocabBook) ? parsed.vocabBook : [],
           practiceRecords: Array.isArray(parsed.practiceRecords) ? parsed.practiceRecords : [],
@@ -2022,10 +2033,10 @@
   // ==================== TAB 3: PRACTICE LOG ====================
   // ==================== CAMBRIDGE 10-19 LISTENING & READING SCHEDULE ====================
   function getSprintTotalDays() {
-    const start = new Date("2026-12-13T00:00:00");
-    const end = new Date((state.examDate || "2027-01-20") + "T00:00:00");
+    const start = new Date("2026-12-22T00:00:00");
+    const end = new Date((state.examDate || "2027-01-23") + "T00:00:00");
     const diff = Math.round((end - start) / 86400000);
-    return Math.max(15, Math.min(60, isNaN(diff) ? 38 : diff));
+    return Math.max(15, Math.min(60, isNaN(diff) ? 32 : diff));
   }
 
   function getActiveDaySeqNumber() {
@@ -2210,15 +2221,19 @@
     }
 
     // Auto-prefill empty source & total when not editing
+    const activeBook = planReq.book || todayPlan.book;
+    const activeTest = planReq.test || todayPlan.test;
+    const defaultSrc = (planProg && planProg.nextMissingSrc) || (planReq.items[0] && planReq.items[0].full) || todayPlan.src;
+    const defaultTotal = (planProg && planProg.nextMissingTotal) || (planReq.items[0] && planReq.items[0].defaultTotal) || todayPlan.total;
     if (!isEditing && $("prSource") && !$("prSource").value.trim()) {
-      $("prSource").value = todayPlan.src;
-      if ($("prTotal")) $("prTotal").value = String(todayPlan.total);
+      $("prSource").value = defaultSrc;
+      if ($("prTotal")) $("prTotal").value = String(defaultTotal);
     }
 
     // Render quick single-part / single-passage pills for the active Test
     const quickBox = $("prQuickParts");
-    if (quickBox && todayPlan.book && todayPlan.test) {
-      const curSrcVal = ($("prSource") && $("prSource").value.trim()) || todayPlan.src;
+    if (quickBox && activeBook && activeTest) {
+      const curSrcVal = ($("prSource") && $("prSource").value.trim()) || defaultSrc;
       const doneSet = new Set(
         (state.practiceRecords || [])
           .filter((r) => r.type === currentPracticeMode)
@@ -2228,12 +2243,12 @@
       const pills = [];
       for (let i = 1; i <= count; i++) {
         const label = isListen ? `Part ${i}` : `Passage ${i}`;
-        const fullSrc = `剑${todayPlan.book} Test ${todayPlan.test} ${label}`;
+        const fullSrc = `剑${activeBook} Test ${activeTest} ${label}`;
         const totalQ = isListen ? 10 : (i === 3 ? 14 : 13);
         const mins = isListen ? (i <= 2 ? 8 : 9) : 20;
         const isActive = curSrcVal.toLowerCase() === fullSrc.toLowerCase();
         const isDone = doneSet.has(fullSrc.toLowerCase());
-        const isReq = planReq.items.some((x) => x.num === i) && (!planReq.book || planReq.book === todayPlan.book) && (!planReq.test || planReq.test === todayPlan.test);
+        const isReq = planReq.items.some((x) => x.num === i) && (!planReq.book || planReq.book === activeBook) && (!planReq.test || planReq.test === activeTest);
         pills.push(
           `<button type="button" class="pr-part-pill ${isActive ? "active" : ""} ${isDone ? "is-done" : ""} ${isReq ? "" : "is-extra"}" data-quick-src="${escapeHtml(fullSrc)}" data-quick-total="${totalQ}" data-quick-min="${mins}" title="切换到 ${escapeHtml(fullSrc)}">${label}${isDone ? `<span class="pr-part-chk">✓</span>` : ""}</button>`
         );
@@ -4756,13 +4771,19 @@
       ? structuredClone(incoming.speakingTopics)
       : structuredClone(window.IELTS_INITIAL_DATA.speakingTopics);
     (window.IELTS_INITIAL_DATA.speakingTopics || []).forEach((initSp) => {
-      if (!speakingTopics.some((s) => s.id === initSp.id)) {
+      const existingSp = speakingTopics.find((s) => s.id === initSp.id);
+      if (!existingSp) {
         speakingTopics.unshift(structuredClone(initSp));
+      } else if (initSp.dayId && !existingSp.dayId) {
+        existingSp.dayId = initSp.dayId;
       }
     });
+    const migratedCloudExamDate = (!incoming.examDate || incoming.examDate === "2027-01-20")
+      ? window.IELTS_INITIAL_DATA.examDate
+      : incoming.examDate;
     state = {
       ...incoming,
-      examDate: incoming.examDate || window.IELTS_INITIAL_DATA.examDate,
+      examDate: migratedCloudExamDate,
       days,
       vocabBook: Array.isArray(incoming.vocabBook) ? incoming.vocabBook : [],
       practiceRecords: Array.isArray(incoming.practiceRecords) ? incoming.practiceRecords : [],
@@ -4775,8 +4796,11 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) { /* ignore */ }
-    if (!state.days.some((d) => d.id === currentDayId)) {
-      currentDayId = state.days[0]?.id || null;
+    const activeSeqDay = getActiveSequentialDay();
+    const curDayObj = state.days.find((d) => d.id === currentDayId);
+    const curDone = curDayObj && Array.isArray(curDayObj.tasks) && curDayObj.tasks.length > 0 && curDayObj.tasks.every((t) => t.done);
+    if (!curDayObj || (curDone && activeSeqDay && activeSeqDay.id !== curDayObj.id)) {
+      currentDayId = activeSeqDay ? activeSeqDay.id : (state.days[0]?.id || null);
     }
     reconcileAllStrictProgress({ silent: true });
     initRenderAll();
@@ -4981,9 +5005,12 @@
       const task = findTaskByTag(day, "口语");
       const text = task ? String(task.text || "") : "";
       const cntMatch = text.match(/(\d+)\s*题/);
+      const daySeq = Math.max(1, parseInt(String(day.id || "").replace(/\D+/g, ""), 10) || 1);
+      const dayPrefix = `sp-d${daySeq}-`;
       const topics = Array.isArray(state.speakingTopics) ? state.speakingTopics : [];
+      const dayScoped = topics.filter((s) => s.dayId === day.id || String(s.id || "").startsWith(dayPrefix));
       const todayMust = topics.filter((s) => s.tag === "今日必练");
-      const targetList = todayMust.length ? todayMust : topics;
+      const targetList = dayScoped.length ? dayScoped : (todayMust.length ? todayMust : topics);
       const required = cntMatch ? Number(cntMatch[1]) : Math.max(1, targetList.length);
       const done = targetList.filter((s) => String(s.draft || "").trim().length >= 8).length;
       const capped = Math.min(done, required);

@@ -14,9 +14,9 @@
   const SF_COPY = `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
 
   // ==================== 常量与动态冲刺排期 ====================
-  const START = "2026-12-13";
+  const START = "2026-12-22";
   function getSprintSchedule(examDateStr) {
-    const examDate = examDateStr || "2027-01-20";
+    const examDate = examDateStr || "2027-01-23";
     const totalDays = Math.max(15, diffDays(START, examDate));
     const d1End = Math.max(6, Math.round(totalDays * 0.34));
     const d2End = Math.max(d1End + 6, Math.round(totalDays * 0.74));
@@ -166,9 +166,12 @@
 
   function getDayCompletedDate(day) {
     if (!isDayCompleted(day)) return null;
-    if (day.completedAt) return day.completedAt;
-    const dates = day.tasks.map((t) => t.doneAt).filter(Boolean).sort();
-    return dates.length ? dates[dates.length - 1] : day.date || today();
+    let cd = day.completedAt;
+    if (!cd) {
+      const dates = day.tasks.map((t) => t.doneAt).filter(Boolean).sort();
+      cd = dates.length ? dates[dates.length - 1] : day.date || today();
+    }
+    return cd && cd < START ? START : cd;
   }
 
   function getSprintProgress() {
@@ -344,7 +347,7 @@
     if (!root) return;
     const s = S();
     const t = today();
-    const examDate = s.examDate || "2027-01-20";
+    const examDate = s.examDate || "2027-01-23";
     const sched = getSprintSchedule(examDate);
     const totalDays = sched.totalDays;
     const phases = sched.phases;
@@ -441,6 +444,11 @@
       if (isExam) {
         badgeHtml = `<span class="cal-tag is-exam">考</span>`;
         tipLines.push("目标机考日 · Band 6.0");
+      } else if (comp.length && isToday && !prog.allLoadedDone && prog.activeDay) {
+        const tagTxt = `D${comp[comp.length - 1].seq}·D${prog.activeSeq}`;
+        badgeHtml = `<span class="cal-tag is-active">${tagTxt}</span>`;
+        linkDayId = prog.activeDay.id;
+        tipLines.push(`今日接续进度：Day ${prog.activeSeq}（不可跳过）`);
       } else if (comp.length) {
         const tagTxt = comp.length === 1 ? `D${comp[0].seq}` : `D${comp[0].seq}-${comp[comp.length - 1].seq}`;
         badgeHtml = `<span class="cal-tag is-done">${tagTxt}</span>`;
@@ -2467,7 +2475,7 @@
       const done = tasks.filter((t) => t.done).length;
       const total = tasks.length || 4;
       const pct = Math.round((done / total) * 100);
-      const examDate = S().examDate || "2027-01-20";
+      const examDate = S().examDate || "2027-01-23";
       const daysLeft = Math.max(0, Math.ceil((new Date(examDate + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000));
       const dayTopic = (day && day.label && day.label.includes("·")) ? day.label.split("·").slice(1).join("·").trim() : "雅思机考闭关";
 
