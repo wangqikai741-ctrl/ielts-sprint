@@ -1250,15 +1250,32 @@
       });
     });
     document.addEventListener("keydown", (e) => {
+      if (document.body.classList.contains("auth-locked")) return;
+      const fcModal = $("modalFlashcard");
+      const fcOpen = fcModal && !fcModal.classList.contains("hidden");
       const tag = (e.target.tagName || "").toLowerCase();
       const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
       if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+        if (fcOpen) return;
         e.preventDefault();
         openSearch();
       } else if (e.key === "Escape") {
-        App.closeAllModals();
+        // Flashcards handles its own layered Escape (menu -> modal); also close topmost overlay first
+        if (fcOpen) return;
+        const lightbox = $("modalImgLightbox");
+        if (lightbox && !lightbox.classList.contains("hidden")) {
+          lightbox.classList.add("hidden");
+          return;
+        }
         const r = $("modalReport");
-        if (r) r.classList.add("hidden");
+        if (r && !r.classList.contains("hidden")) {
+          r.classList.add("hidden");
+          return;
+        }
+        const openModals = Array.from(document.querySelectorAll(".modal-backdrop:not(.hidden)"));
+        if (openModals.length) {
+          openModals[openModals.length - 1].classList.add("hidden");
+        }
       }
     });
     $("globalSearchResults").addEventListener("click", (e) => {
@@ -4134,6 +4151,12 @@
       if (w.endsWith("y") && w.length > 2) {
         map.set(w.slice(0, -1) + "ies", obj);
         map.set(w.slice(0, -1) + "ied", obj);
+      }
+      if (/^[a-z]*[aeiou][bcdfghjklmnpqrstvwxz]$/.test(w) && w.length >= 3) {
+        const last = w.slice(-1);
+        map.set(w + last + "ed", obj);
+        map.set(w + last + "ing", obj);
+        map.set(w + last + "er", obj);
       }
     };
 

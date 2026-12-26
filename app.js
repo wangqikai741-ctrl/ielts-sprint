@@ -778,6 +778,12 @@
           variants.add(t.slice(0, -3));
           variants.add(t.slice(0, -3) + "e");
         }
+        if (/^[a-z]*[aeiou][bcdfghjklmnpqrstvwxz]$/.test(t) && t.length >= 3) {
+          const last = t.slice(-1);
+          variants.add(t + last + "ed");
+          variants.add(t + last + "ing");
+          variants.add(t + last + "er");
+        }
       }
     };
     addForms(rawWord);
@@ -1924,8 +1930,14 @@
     const toolbar = $("hlToolbar");
     toolbar.classList.remove("hidden");
     const tw = toolbar.offsetWidth || 240;
+    const th = toolbar.offsetHeight || 40;
+    const topbarEl = document.querySelector(".topbar");
+    const minViewportTop = (topbarEl ? topbarEl.getBoundingClientRect().height : 56) + 8;
     const left = Math.max(12, Math.min(window.innerWidth - tw - 12, rect.left + rect.width / 2 - tw / 2 + window.scrollX));
-    const top = Math.max(8, rect.top + window.scrollY - 46);
+    const placeBelow = rect.top - th - 10 < minViewportTop;
+    const top = placeBelow
+      ? rect.bottom + window.scrollY + 10
+      : Math.max(8, rect.top + window.scrollY - th - 8);
     toolbar.style.left = `${left}px`;
     toolbar.style.top = `${top}px`;
 
@@ -2906,6 +2918,7 @@
     updateAnswerDiffPreview();
     $("prDate").value = todayStr();
     $("btnCancelPracticeEdit").classList.add("hidden");
+    if ($("btnSavePractice")) $("btnSavePractice").textContent = "完成本篇并存档";
     if ($("prLiveScorePreview")) $("prLiveScorePreview").classList.add("hidden");
     if ($("prErrDrawer")) $("prErrDrawer").open = false;
     if (window.IELTSPracticeReader) window.IELTSPracticeReader.reset();
@@ -4646,6 +4659,7 @@
       if (!question) return showToast("请填写口语题目内容");
 
       const editId = $("spEditId").value;
+      const activeDay = getActiveSequentialDay();
       const payload = {
         id: editId || "sp-" + Date.now(),
         part: $("spPart").value,
@@ -4661,10 +4675,17 @@
       if (editId) {
         const idx = state.speakingTopics.findIndex((s) => s.id === editId);
         if (idx >= 0) {
-          payload.mastered = state.speakingTopics[idx].mastered;
-          state.speakingTopics[idx] = payload;
+          const prev = state.speakingTopics[idx];
+          state.speakingTopics[idx] = {
+            ...prev,
+            ...payload,
+            mastered: prev.mastered
+          };
         }
       } else {
+        if (payload.tag === "今日必练" && activeDay) {
+          payload.dayId = activeDay.id;
+        }
         state.speakingTopics.unshift(payload);
       }
       saveState();
@@ -4779,12 +4800,18 @@
       }
     });
 
-    // Modals: Close
-    document.querySelectorAll(".modal-close").forEach((b) => b.addEventListener("click", closeAllModals));
+    // Modals: Close only the target modal so stacked modals (e.g. lightbox) don't slam underlying modals shut
+    document.querySelectorAll(".modal-close").forEach((b) => {
+      b.addEventListener("click", () => {
+        const ownModal = b.closest(".modal-backdrop");
+        if (ownModal) ownModal.classList.add("hidden");
+        else closeAllModals();
+      });
+    });
     document.querySelectorAll(".modal-backdrop").forEach((bd) => {
       bd.addEventListener("click", (e) => {
         if (bd.id === "modalFlashcard") return;
-        if (e.target === bd) closeAllModals();
+        if (e.target === bd) bd.classList.add("hidden");
       });
     });
 
@@ -4881,14 +4908,19 @@
         try {
           const parsed = JSON.parse(reader.result);
           if (!Array.isArray(parsed.days)) throw new Error("备份文件格式无效");
-          state = parsed;
-          currentDayId = state.days[0]?.id || null;
+          if (typeof parsed.dark === "boolean") {
+            state.dark = parsed.dark;
+            document.body.classList.toggle("dark", state.dark);
+            syncThemeMenuText();
+          }
+          applyCloudState(parsed);
           saveState();
-          initRenderAll();
           closeAllModals();
-          showToast("备份已恢复");
+          showToast("备份已恢复并自动合并最新词文包");
         } catch (err) {
           showToast("恢复失败：" + err.message);
+        } finally {
+          e.target.value = "";
         }
       };
       reader.readAsText(file);
