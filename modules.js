@@ -2484,11 +2484,25 @@
     const scale = { idle: 0, verifying: 0.48, syncing: 0.86, ready: 1, error: 1 }[stage] ?? 0;
 
     if (bar) {
-      bar.classList.remove("is-syncing", "is-ready", "is-error");
-      if (stage === "syncing") bar.classList.add("is-syncing");
-      if (stage === "ready") bar.classList.add("is-ready");
-      if (stage === "error") bar.classList.add("is-error");
-      bar.style.transform = `scaleX(${scale})`;
+      if (stage === "idle") {
+        const wasActive = track && track.classList.contains("is-active");
+        const snapBack = () => {
+          bar.style.transition = "none";
+          bar.classList.remove("is-syncing", "is-ready", "is-error");
+          bar.style.transform = "scaleX(0)";
+          void bar.offsetWidth;
+          bar.style.transition = "";
+        };
+        if (wasActive) setTimeout(() => { if (!track.classList.contains("is-active")) snapBack(); }, 220);
+        else snapBack();
+      } else {
+        bar.style.transition = "";
+        bar.classList.remove("is-syncing", "is-ready", "is-error");
+        if (stage === "syncing") bar.classList.add("is-syncing");
+        if (stage === "ready") bar.classList.add("is-ready");
+        if (stage === "error") bar.classList.add("is-error");
+        bar.style.transform = `scaleX(${scale})`;
+      }
     }
     if (track) track.classList.toggle("is-active", stage !== "idle");
 
@@ -2514,10 +2528,9 @@
       line.classList.toggle("is-syncing", stage === "syncing" || stage === "ready");
       if (subText && stage !== "idle" && stage !== "error") {
         line.textContent = subText;
-        line.classList.remove("hidden");
+        line.classList.add("is-shown");
       } else {
-        line.textContent = "";
-        line.classList.add("hidden");
+        line.classList.remove("is-shown");
       }
     }
 
@@ -2584,7 +2597,7 @@
       setAuthStage("idle");
       resetAuthPassVisibility();
       if (!document.body.classList.contains("dark")) document.documentElement.classList.remove("pre-dark");
-    }, 300);
+    }, 480);
   }
 
 
@@ -2855,7 +2868,7 @@
                     : `Welcome back, Kai · 云端已同步 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
                 );
               });
-            }, 160);
+            }, 420);
           }));
           return;
         }

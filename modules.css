@@ -10519,3 +10519,55 @@ body.dark .pr-shot-badge {
     font-size: 16px !important;
   }
 }
+
+/* =========================================================
+ * ENTRY COVER · FINAL REVEAL CHOREOGRAPHY (single crossfade, no double fade dip)
+ * ========================================================= */
+.auth-status-line {
+  min-height: 18px;
+  opacity: 0;
+  transform: translate3d(0, -2px, 0);
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+}
+.auth-status-line.is-shown {
+  opacity: 1;
+  transform: none;
+}
+.auth-cta-btn .auth-cta-lbl {
+  animation: authLblIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes authLblIn {
+  from { opacity: 0; transform: translate3d(0, 3px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.auth-gate {
+  transition: opacity 0.44s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.auth-card {
+  transition: transform 0.44s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+}
+.auth-gate.unlocking .auth-card {
+  transform: translate3d(0, -10px, 0) scale(0.985);
+  opacity: 0;
+}
+.auth-gate.unlocking .auth-top-chrome,
+.auth-gate.unlocking .auth-progress-track {
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+/* Workbench stays fully opaque beneath the cover and only settles in position */
+body.auth-revealing .topbar,
+body.auth-revealing .nav-tabs,
+body.auth-revealing .main-container {
+  animation: authWorkbenchSettle 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes authWorkbenchSettle {
+  from { transform: translate3d(0, 12px, 0); }
+  to { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-gate.unlocking .auth-card { transform: none; }
+  body.auth-revealing .topbar,
+  body.auth-revealing .nav-tabs,
+  body.auth-revealing .main-container { animation: none; }
+}
