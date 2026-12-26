@@ -2050,8 +2050,23 @@
     return null;
   }
 
+  const SESSION_TTL_MS = 30 * 86400000;
+
+  // Sliding renewal: every open / successful sync on a remembered device extends it another 30 days
+  function touchCloudSession() {
+    try {
+      const raw = localStorage.getItem(CLOUD_SESSION_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.token || !obj.deviceId) return;
+      if (obj.expires && obj.expires <= Date.now()) return;
+      obj.expires = Date.now() + SESSION_TTL_MS;
+      localStorage.setItem(CLOUD_SESSION_KEY, JSON.stringify(obj));
+    } catch (e) { /* ignore */ }
+  }
+
   function saveCloudSession(token, deviceId, remember) {
-    const payload = { token, deviceId, expires: Date.now() + 7 * 86400000 };
+    const payload = { token, deviceId, expires: Date.now() + SESSION_TTL_MS };
     try {
       localStorage.removeItem(LEGACY_AUTH_KEY);
       sessionStorage.removeItem(LEGACY_AUTH_KEY);
@@ -2281,6 +2296,7 @@
         return true;
       }
 
+      touchCloudSession();
       setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
       if (!silent) App.toast("已从云端拉取最新学习进度");
       if (!cloudState.dedupedOnce) {
@@ -2511,13 +2527,13 @@
       btn.disabled = stage === "verifying" || stage === "syncing" || stage === "ready";
       if (stage === "verifying") {
         btn.classList.add("is-verifying");
-        btn.innerHTML = `<span class="auth-spinner"></span><span class="auth-cta-lbl">正在验证身份…</span>`;
+        btn.innerHTML = `<span class="auth-spinner" aria-label="验证中"></span>`;
       } else if (stage === "syncing") {
         btn.classList.add("is-syncing");
-        btn.innerHTML = `<span class="auth-spinner"></span><span class="auth-cta-lbl">验证通过 · 正在载入进度…</span>`;
+        btn.innerHTML = `<span class="auth-spinner" aria-label="载入中"></span>`;
       } else if (stage === "ready") {
         btn.classList.add("is-success");
-        btn.innerHTML = `${AUTH_CHECK_SVG}<span class="auth-cta-lbl">已就绪</span>`;
+        btn.innerHTML = AUTH_CHECK_SVG;
       } else {
         btn.innerHTML = AUTH_CTA_HTML;
       }
@@ -2779,6 +2795,7 @@
     }
 
     if (isUnlocked()) {
+      touchCloudSession();
       unlockGate(true);
       updateLaunchSplashMeta();
       Promise.all([detectDeviceSpecsAsync(), detectDeviceRegionAsync()]).then(() => {
@@ -2808,7 +2825,7 @@
       errEl.classList.add("hidden");
       if (!kickOldest && maxBox) maxBox.classList.add("hidden");
       if (card) card.classList.remove("shake");
-      setAuthStage("verifying", "正在连接云端核验身份…");
+      setAuthStage("verifying");
 
       const failShake = () => {
         if (!card) return;
@@ -2834,7 +2851,7 @@
           if (maxBox) maxBox.classList.add("hidden");
           saveCloudSession(res.token, deviceId, remember);
           cloudState.devices = Array.isArray(res.devices) ? res.devices : [];
-          setAuthStage("syncing", "验证通过，正在同步云端学习进度…");
+          setAuthStage("syncing");
 
           // Paint the syncing stage first, then do the heavy merge while the cover is still opaque
           requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -2856,7 +2873,7 @@
             } catch (err) {
               console.warn("[BandUp] apply cloud state failed", err);
             }
-            setAuthStage("ready", "同步完成，正在进入工作台");
+            setAuthStage("ready");
             setTimeout(() => {
               unlockGate(false);
               syncMyDeviceProfile();
@@ -2868,7 +2885,7 @@
                     : `Welcome back, Kai · 云端已同步 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
                 );
               });
-            }, 420);
+            }, 320);
           }));
           return;
         }

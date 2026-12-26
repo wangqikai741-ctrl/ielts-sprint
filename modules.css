@@ -10524,7 +10524,7 @@ body.dark .pr-shot-badge {
  * ENTRY COVER · FINAL REVEAL CHOREOGRAPHY (single crossfade, no double fade dip)
  * ========================================================= */
 .auth-status-line {
-  min-height: 18px;
+  min-height: 0;
   opacity: 0;
   transform: translate3d(0, -2px, 0);
   transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
@@ -10570,4 +10570,14 @@ body.auth-revealing .main-container {
   body.auth-revealing .topbar,
   body.auth-revealing .nav-tabs,
   body.auth-revealing .main-container { animation: none; }
+}
+.auth-status-line:empty { display: none; }
+.auth-cta-btn .apple-arrow-icon:only-child {
+  width: 20px;
+  height: 20px;
+  animation: authLblIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.auth-cta-btn .auth-spinner:only-child {
+  width: 18px;
+  height: 18px;
 }
