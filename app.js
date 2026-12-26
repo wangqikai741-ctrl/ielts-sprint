@@ -17,6 +17,8 @@
   let currentCoreFilter = "all";
   let currentInspectedWord = null;
   let clozeMode = false;
+  let clozeShowHints = false;
+  let passageReading = false;
   let clozeActiveInput = null;
   let clozeLastWrongWords = [];
   let transMode = false;
@@ -227,9 +229,78 @@
     window.speechSynthesis.speak(utter);
   }
 
+  function syncReadPassageBtn() {
+    const btn = $("btnReadPassage");
+    const lbl = $("btnReadPassageLbl");
+    if (btn) btn.classList.toggle("active-toggle", passageReading);
+    if (lbl) lbl.textContent = passageReading ? "停止朗读" : "英音朗读";
+  }
+
+  function stopSpeaking() {
+    activeSpeakSeq++;
+    passageReading = false;
+    if (activeAudioTimer) {
+      clearTimeout(activeAudioTimer);
+      activeAudioTimer = null;
+    }
+    if (activeDictAudio) {
+      try {
+        activeDictAudio.onplaying = null;
+        activeDictAudio.onerror = null;
+        activeDictAudio.pause();
+        activeDictAudio.currentTime = 0;
+      } catch (e) { /* ignore */ }
+      activeDictAudio = null;
+    }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    syncReadPassageBtn();
+  }
+
+  function speakPassageSentences(text, rate = 0.92) {
+    if (!("speechSynthesis" in window)) {
+      showToast("当前浏览器不支持语音朗读");
+      return;
+    }
+    stopSpeaking();
+    const clean = String(text || "").replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    const chunks = clean.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    if (!chunks.length) return;
+    const seq = ++activeSpeakSeq;
+    passageReading = true;
+    syncReadPassageBtn();
+    const gbVoice = pickBestUkVoice(window.speechSynthesis.getVoices());
+    let idx = 0;
+    const next = () => {
+      if (seq !== activeSpeakSeq || !passageReading || idx >= chunks.length) {
+        if (seq === activeSpeakSeq) {
+          passageReading = false;
+          syncReadPassageBtn();
+        }
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(chunks[idx++]);
+      utter.lang = "en-GB";
+      utter.rate = rate;
+      utter.pitch = 1.02;
+      if (gbVoice) utter.voice = gbVoice;
+      utter.onend = () => next();
+      utter.onerror = () => {
+        if (seq === activeSpeakSeq) {
+          passageReading = false;
+          syncReadPassageBtn();
+        }
+      };
+      window.speechSynthesis.speak(utter);
+    };
+    next();
+  }
+
   function speakText(text, rate = 0.98) {
     const clean = String(text || "").trim();
     if (!clean) return;
+    passageReading = false;
+    syncReadPassageBtn();
     const seq = ++activeSpeakSeq;
     if (activeAudioTimer) {
       clearTimeout(activeAudioTimer);
@@ -313,16 +384,32 @@
   function updateCountdown() {
     const now = new Date();
     now.setHours(0, 0, 0, 0);
-    const target = new Date(state.examDate + "T00:00:00");
+    const examStr = state.examDate || "2027-01-23";
+    const target = new Date(examStr + "T00:00:00");
     const diff = Math.max(0, Math.ceil((target - now) / (1000 * 60 * 60 * 24)));
     $("daysLeft").textContent = diff;
+    const pill = $("countdownPill");
+    if (pill) pill.title = `距离 ${examStr} 雅思正式考试剩余 ${diff} 天`;
+  }
+
+  function isSpeakingTopicForActiveDay(item, activeDay) {
+    if (!item) return false;
+    const act = activeDay || getActiveSequentialDay();
+    const actId = act ? act.id : "";
+    const actSeq = Math.max(1, parseInt(String(actId || "").replace(/\D+/g, ""), 10) || 1);
+    const prefix = `sp-d${actSeq}-`;
+    if (item.dayId) return item.dayId === actId;
+    if (/^sp-d\d+-/.test(String(item.id || ""))) return String(item.id).startsWith(prefix);
+    return item.tag === "今日必练";
   }
 
   function updateBadges() {
     const unmastered = state.vocabBook.filter((v) => !v.mastered).length;
     $("vocabCountBadge").textContent = unmastered > 0 ? `${unmastered}/${state.vocabBook.length}` : state.vocabBook.length;
     $("practiceCountBadge").textContent = state.practiceRecords.length;
-    $("speakingCountBadge").textContent = state.speakingTopics.length;
+    const actDay = getActiveSequentialDay();
+    const pendingSp = state.speakingTopics.filter((s) => isSpeakingTopicForActiveDay(s, actDay) && String(s.draft || "").trim().length < 8 && !s.mastered).length;
+    $("speakingCountBadge").textContent = pendingSp > 0 ? `${pendingSp}/${state.speakingTopics.length}` : state.speakingTopics.length;
   }
 
   function getCurrentDay() {
@@ -1068,6 +1155,10 @@
         closeTopbarMoreMenu();
         hideHlToolbar();
         closeMobileInspectorSheet();
+        stopSpeaking();
+        if (btn.dataset.tab === "daily") {
+          requestAnimationFrame(() => fitSelectWidth($("daySelect")));
+        }
         if (!wasActive) {
           window.scrollTo({ top: 0, behavior: "instant" });
         }
@@ -1137,23 +1228,42 @@
   // ==================== TAB 1: DAILY PLAN & STORY ====================
   function renderDaySelect() {
     const sel = $("daySelect");
-    sel.innerHTML = state.days
-      .map((d) => `<option value="${escapeHtml(d.id)}" ${d.id === currentDayId ? "selected" : ""}>${escapeHtml(d.label)}</option>`)
+    if (!sel) return;
+    const ordered = [...state.days].sort((a, b) => {
+      const na = parseInt(String(a.id || "").replace(/\D+/g, ""), 10) || 0;
+      const nb = parseInt(String(b.id || "").replace(/\D+/g, ""), 10) || 0;
+      if (na !== nb) return na - nb;
+      return String(a.date || "").localeCompare(String(b.date || ""));
+    });
+    const activeDay = getActiveSequentialDay();
+    sel.innerHTML = ordered
+      .map((d) => {
+        const isDone = Array.isArray(d.tasks) && d.tasks.length > 0 && d.tasks.every((t) => t.done);
+        const suffix = state.days.length > 1
+          ? (isDone ? " · 已完成" : (activeDay && d.id === activeDay.id ? " · 当前" : ""))
+          : "";
+        return `<option value="${escapeHtml(d.id)}" ${d.id === currentDayId ? "selected" : ""}>${escapeHtml(d.label + suffix)}</option>`;
+      })
       .join("");
     fitSelectWidth(sel);
   }
 
-  // Size a <select> to its current label so the chevron sits right after the text
+  // Size a <select> to its current label when visible, without overflowing mobile viewports
   let measureCtx = null;
   function fitSelectWidth(sel) {
     if (!sel || !sel.options.length) return;
+    sel.style.maxWidth = "100%";
+    if (!sel.offsetParent) {
+      sel.style.width = "";
+      return;
+    }
     const opt = sel.options[sel.selectedIndex] || sel.options[0];
     const cs = getComputedStyle(sel);
     if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
     measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
     const textW = measureCtx.measureText(opt.textContent || "").width;
     const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) * 2;
-    sel.style.width = `${Math.ceil(textW + pad + 2)}px`;
+    sel.style.width = `${Math.ceil(textW + pad + 4)}px`;
   }
 
   function renderDailyTasks() {
@@ -1206,7 +1316,7 @@
     if (list) {
       list.innerHTML = pendingTasks.length
         ? pendingTasks.map(renderRow).join("")
-        : (tasks.length ? `<div class="tasks-all-clear">太棒了，今日全部待办已完成</div>` : "");
+        : (tasks.length ? `<div class="tasks-all-clear">今日待办已全部完成</div>` : "");
     }
     if (completedFold && completedList && completedSummary) {
       if (doneTasks.length) {
@@ -1254,8 +1364,9 @@
             return `<strong>${word}</strong>`;
           }
           idx++;
-          const hint = wObj ? `${wObj.cn.split("；")[0].split("，")[0]} (${word[0]}...)` : `${word[0]}...`;
-          return `<input type="text" class="cloze-input" data-ans="${escapeHtml(word)}" data-idx="${idx}" placeholder="${escapeHtml(word[0])}${"_".repeat(Math.max(2, word.length - 1))}" title="${escapeHtml(hint)}" /><span class="cloze-hint">[${escapeHtml(wObj ? wObj.cn.split("；")[0].split("，")[0] : "")}]</span>`;
+          const shortCn = wObj ? wObj.cn.split("；")[0].split("，")[0] : "";
+          const hint = shortCn ? `${shortCn} (${word.length} 字母)` : `${word.length} 字母`;
+          return `<input type="text" class="cloze-input" data-ans="${escapeHtml(word)}" data-idx="${idx}" placeholder="#${idx}" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" title="${escapeHtml(hint)}" /><span class="cloze-hint${clozeShowHints ? "" : " hidden"}">[${escapeHtml(shortCn)}]</span>`;
         });
         return `<p>${html}</p>`;
       })
@@ -2049,45 +2160,59 @@
   function getCambridgePlanForDay(daySeq, mode) {
     const maxDays = getSprintTotalDays();
     const d = Math.max(1, Math.min(maxDays, Number(daySeq) || 1));
+
+    // Prefer actual task defined on loaded Day N if available so preview & banner match 100%
+    const loadedDay = (state.days || []).find((x) => x.id === `day${d}`);
+    if (loadedDay && Array.isArray(loadedDay.tasks)) {
+      const tag = mode === "listening" ? "听力" : "阅读";
+      const t = findTaskByTag(loadedDay, tag);
+      if (t && t.text) {
+        const req = parseRequiredPracticeParts(t.text, mode);
+        if (req.book && req.test && req.items.length) {
+          const displaySrc = `${req.prefix} ${req.items.map((x) => x.short).join(" + ")}`;
+          const firstItem = req.items[0];
+          const isL = mode === "listening";
+          return {
+            src: firstItem.full,
+            displaySrc,
+            book: req.book,
+            test: req.test,
+            part: firstItem.num,
+            total: firstItem.defaultTotal,
+            min: isL ? (firstItem.num <= 2 ? 8 : 9) * req.items.length : 20 * req.items.length,
+            singleMin: isL ? (firstItem.num <= 2 ? 8 : 9) : 20,
+            itemCount: req.items.length,
+            note: isL
+              ? (firstItem.num <= 2 ? "生活对话 + 独白地图 · 保分冲 8–9/10" : "学术讨论 + 讲座 · 抓同义替换")
+              : (firstItem.num === 1 ? "Passage 1 · 稳准冲 10+/13" : firstItem.num === 2 ? "Passage 2 · 抓同义替换" : "Passage 3 · 练定位与取舍")
+          };
+        }
+      }
+    }
+
     if (mode === "listening") {
-      // One Part at a time (10 questions / Part): 剑10 -> 剑19 循序渐进
-      const listenCatalog = [
-        // 剑10 Test 1-4 (16 parts)
-        ...Array.from({ length: 16 }, (_, i) => ({
-          book: 10, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
-        })),
-        // 剑11 Test 1-4 (16 parts)
-        ...Array.from({ length: 16 }, (_, i) => ({
-          book: 11, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
-        })),
-        // 剑12 Test 5-8 (16 parts)
-        ...Array.from({ length: 16 }, (_, i) => ({
-          book: 12, test: Math.floor(i / 4) + 5, part: (i % 4) + 1
-        })),
-        // 剑13 Test 1-2 + 剑14 Test 1 (10 parts)
-        ...Array.from({ length: 8 }, (_, i) => ({
-          book: 13, test: Math.floor(i / 4) + 1, part: (i % 4) + 1
-        })),
-        { book: 14, test: 1, part: 1 },
-        { book: 14, test: 1, part: 2 }
+      // Stage 1 focuses on Part 1 + Part 2 pairs across 剑10-13 first, then Part 3 + Part 4 pairs
+      const pairCatalog = [
+        ...[10, 11].flatMap((book) => [1, 2, 3, 4].map((test) => ({ book, test, p1: 1, p2: 2 }))),
+        ...[5, 6, 7, 8].map((test) => ({ book: 12, test, p1: 1, p2: 2 })),
+        ...[1, 2, 3, 4].map((test) => ({ book: 13, test, p1: 1, p2: 2 })),
+        ...[10, 11].flatMap((book) => [1, 2, 3, 4].map((test) => ({ book, test, p1: 3, p2: 4 }))),
+        ...[5, 6, 7, 8].map((test) => ({ book: 12, test, p1: 3, p2: 4 })),
+        ...[1, 2, 3, 4].map((test) => ({ book: 13, test, p1: 3, p2: 4 }))
       ];
-      const item = listenCatalog[Math.min(d - 1, listenCatalog.length - 1)];
-      const min = item.part <= 2 ? 8 : 9;
-      const partNote = item.part === 1
-        ? "生活对话 · 保分冲 9/10"
-        : item.part === 2
-        ? "独白/地图 · 注意干扰改口"
-        : item.part === 3
-        ? "学术讨论 · 抓态度与同义替换"
-        : "学术讲座 · 笔记填空精听";
+      const item = pairCatalog[Math.min(d - 1, pairCatalog.length - 1)];
+      const singleMin = item.p1 <= 2 ? 8 : 9;
       return {
-        src: `剑${item.book} Test ${item.test} Part ${item.part}`,
+        src: `剑${item.book} Test ${item.test} Part ${item.p1}`,
+        displaySrc: `剑${item.book} Test ${item.test} Part ${item.p1} + Part ${item.p2}`,
         book: item.book,
         test: item.test,
-        part: item.part,
+        part: item.p1,
         total: 10,
-        min,
-        note: partNote
+        min: singleMin * 2,
+        singleMin,
+        itemCount: 2,
+        note: item.p1 <= 2 ? "Part 1 + 2 保分双篇 · 单篇冲 8–9/10" : "Part 3 + 4 学术双篇 · 抓态度与替换"
       };
     }
 
@@ -2103,13 +2228,17 @@
     const pNum = (pIdx % 3) + 1;
     const tObj = readTests[Math.min(Math.floor(pIdx / 3), readTests.length - 1)];
     const total = pNum === 3 ? 14 : 13;
+    const singleSrc = `剑${tObj.book} Test ${tObj.test} Passage ${pNum}`;
     return {
-      src: `剑${tObj.book} Test ${tObj.test} Passage ${pNum}`,
+      src: singleSrc,
+      displaySrc: singleSrc,
       book: tObj.book,
       test: tObj.test,
       part: pNum,
       total,
       min: 20,
+      singleMin: 20,
+      itemCount: 1,
       note: pNum === 1 ? "Passage 1 · 稳准冲 10+/13" : pNum === 2 ? "Passage 2 · 抓同义替换" : "Passage 3 · 练定位与取舍"
     };
   }
@@ -2209,7 +2338,7 @@
     if ($("prPlanDayTag")) $("prPlanDayTag").textContent = `Day ${daySeq} · 今日${isListen ? "听力" : "阅读"}`;
     if ($("prPlanTodayTitle")) $("prPlanTodayTitle").textContent = reqTitle;
     if ($("prPlanTodayMeta")) {
-      const perItem = isListen ? `每篇 10 题 · 约 ${todayPlan.min} 分钟` : "每篇 20 分钟";
+      const perItem = isListen ? `每篇 10 题 · 约 ${todayPlan.singleMin || 8} 分钟` : "每篇 20 分钟";
       $("prPlanTodayMeta").textContent = planProg ? `已完成 ${planProg.done}/${planProg.total} · ${perItem}` : perItem;
     }
     if ($("prPlanNextLine")) {
@@ -2217,7 +2346,7 @@
         ? `今日${isListen ? "听力" : "阅读"}已全部完成`
         : planProg && planProg.nextMissingSrc
         ? `接下来做：${planProg.nextMissingSrc}`
-        : nextPlan ? `明天：${nextPlan.src}` : "考前最后一天，保持节奏";
+        : nextPlan ? `明天：${nextPlan.displaySrc || nextPlan.src}` : "考前最后一天，保持节奏";
     }
 
     // Auto-prefill empty source & total when not editing
@@ -2261,12 +2390,13 @@
       const totalDays = getSprintTotalDays();
       for (let d = daySeq; d <= Math.min(totalDays, daySeq + 7); d++) {
         const p = getCambridgePlanForDay(d, currentPracticeMode);
+        const qCountLabel = p.itemCount > 1 ? `${p.itemCount} 篇 × ${p.total} 题` : `${p.total} 题`;
         rows.push(`
-          <div class="pr-sched-row ${d === daySeq ? "is-today" : ""}" data-apply-sched="${escapeHtml(p.src)}" data-apply-total="${p.total}" data-apply-min="${p.min}">
+          <div class="pr-sched-row ${d === daySeq ? "is-today" : ""}" data-apply-sched="${escapeHtml(p.src)}" data-apply-total="${p.total}" data-apply-min="${p.singleMin || p.min}">
             <span class="pr-sched-day">Day ${d}${d === daySeq ? " · 今日" : ""}</span>
-            <strong class="pr-sched-src">${escapeHtml(p.src)}</strong>
-            <span class="pr-sched-meta">${p.total} 题 · ${p.min}m · ${escapeHtml(p.note)}</span>
-            <button type="button" class="btn btn-ghost btn-sm">选这篇</button>
+            <strong class="pr-sched-src">${escapeHtml(p.displaySrc || p.src)}</strong>
+            <span class="pr-sched-meta">${qCountLabel} · ${p.min}m · ${escapeHtml(p.note)}</span>
+            <button type="button" class="btn btn-ghost btn-sm">${p.itemCount > 1 ? "选首篇" : "选这篇"}</button>
           </div>
         `);
       }
@@ -2783,10 +2913,23 @@
   }
 
   // ==================== TAB 4: SPEAKING BANK ====================
+  function getSpeakingItemDayNum(item) {
+    if (!item) return null;
+    if (item.dayId) {
+      const n = parseInt(String(item.dayId).replace(/\D+/g, ""), 10);
+      if (n > 0) return n;
+    }
+    const m = String(item.id || "").match(/^sp-d(\d+)-/);
+    return m ? parseInt(m[1], 10) : null;
+  }
+
   function renderSpeakingList() {
     const q = $("spSearch").value.trim().toLowerCase();
+    const activeDay = getActiveSequentialDay();
     const filtered = state.speakingTopics.filter((item) => {
-      if (currentSpFilter === "万能串题素材") {
+      if (currentSpFilter === "今日必练") {
+        if (!isSpeakingTopicForActiveDay(item, activeDay)) return false;
+      } else if (currentSpFilter === "万能串题素材") {
         if (item.tag !== "万能串题素材") return false;
       } else if (currentSpFilter !== "all" && item.part !== currentSpFilter) {
         return false;
@@ -2799,18 +2942,24 @@
 
     const list = $("speakingList");
     if (!filtered.length) {
-      list.innerHTML = `<div class="card empty-state">没有匹配的口语题。可在左侧添加今天要练的题目。</div>`;
+      list.innerHTML = `<div class="card empty-state">当前筛选下没有口语题，可切换上方标签或在左侧添加新题。</div>`;
       return;
     }
 
     list.innerHTML = filtered
-      .map((item) => `
+      .map((item) => {
+        const dayNum = getSpeakingItemDayNum(item);
+        const isTodayTarget = isSpeakingTopicForActiveDay(item, activeDay);
+        const tagLabel = isTodayTarget
+          ? (dayNum ? `Day ${dayNum} · 今日必练` : (item.tag || "今日必练"))
+          : (dayNum && item.tag === "今日必练" ? `Day ${dayNum} 题库` : (item.tag || "练习"));
+        return `
         <div class="record-card">
           <div class="record-top">
             <div>
               <span class="pill-tag">${escapeHtml(item.part)}</span>
-              <span class="cat-badge">${escapeHtml(item.tag || "练习")}</span>
-              ${item.mastered ? `<span class="cat-badge 口语活词">✓ 已练熟</span>` : ""}
+              <span class="cat-badge${isTodayTarget ? " 口语活词" : ""}">${escapeHtml(tagLabel)}</span>
+              ${item.mastered ? `<span class="cat-badge 阅读同义">✓ 已练熟</span>` : ""}
               <h3 style="margin-top:5px;font-size:15.5px;">${escapeHtml(item.topic)} — ${escapeHtml(item.question)}</h3>
             </div>
             <div style="display:flex;gap:4px;flex-shrink:0;">
@@ -2850,7 +2999,8 @@
             </div>
           ` : ""}
         </div>
-      `)
+      `;
+      })
       .join("");
   }
 
@@ -2955,6 +3105,7 @@
 
     // Day selector & tasks
     $("daySelect").addEventListener("change", (e) => {
+      stopSpeaking();
       currentDayId = e.target.value;
       fitSelectWidth(e.target);
       clozeMode = false;
@@ -3517,16 +3668,27 @@
     }
 
     $("btnReadPassage").addEventListener("click", () => {
-      if (window.speechSynthesis && window.speechSynthesis.speaking) {
-        window.speechSynthesis.cancel();
+      if (passageReading) {
+        stopSpeaking();
         showToast("已停止朗读");
         return;
       }
       const day = getCurrentDay();
       const plain = (day.passageParagraphs || []).join(" ").replace(/\*\*/g, "");
-      speakText(plain, 0.9);
-      showToast("正在英音朗读本篇串文（再点一次停止）");
+      speakPassageSentences(plain, 0.92);
+      showToast("正在英音朗读本篇串文，再点一次可停止");
     });
+
+    if ($("btnToggleClozeHints")) {
+      $("btnToggleClozeHints").addEventListener("click", () => {
+        clozeShowHints = !clozeShowHints;
+        $("btnToggleClozeHints").classList.toggle("active-toggle", clozeShowHints);
+        document.querySelectorAll("#passageContent .cloze-hint").forEach((el) => {
+          el.classList.toggle("hidden", !clozeShowHints);
+        });
+        showToast(clozeShowHints ? "已显示词旁中文提示" : "已隐藏词旁中文提示");
+      });
+    }
 
     $("btnClearPassageHl").addEventListener("click", () => {
       const day = getCurrentDay();
@@ -3538,6 +3700,7 @@
     });
 
     $("btnToggleCloze").addEventListener("click", () => {
+      stopSpeaking();
       clozeMode = !clozeMode;
       $("btnToggleCloze").classList.toggle("active-toggle", clozeMode);
       $("clozeBar").classList.toggle("hidden", !clozeMode);
@@ -4753,6 +4916,7 @@
 
   function selectDay(dayId) {
     if (!state.days.some((d) => d.id === dayId)) return;
+    stopSpeaking();
     currentDayId = dayId;
     renderDaySelect();
     renderDailyTasks();
@@ -5240,6 +5404,7 @@
     recordFlashcardRoundDone,
     stepShort: STEP_SHORT,
     getActiveDayId: () => (getActiveSequentialDay() || {}).id,
+    stopSpeak: stopSpeaking,
     refresh: initRenderAll,
     goTab,
     scrollToEl: smartScrollToEl,

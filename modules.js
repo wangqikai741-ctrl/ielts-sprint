@@ -145,7 +145,19 @@
   function ensureFields() {
     const s = S();
     if (!Array.isArray(s.writings)) s.writings = [];
-    if (!s.examTracker || typeof s.examTracker !== "object") s.examTracker = { lastCheck: "", booked: false, bookedInfo: "", log: [] };
+    if (!s.examTracker || typeof s.examTracker !== "object") {
+      s.examTracker = {
+        lastCheck: "",
+        booked: true,
+        bookedInfo: "2027-01-23（周六）· 上午口语 / 下午机考",
+        log: [],
+        autoSeeded: true
+      };
+    } else if (!s.examTracker.booked && !s.examTracker.lastCheck && !s.examTracker.userCleared) {
+      s.examTracker.booked = true;
+      s.examTracker.bookedInfo = `${s.examDate || "2027-01-23"}（周六）· 上午口语 / 下午机考`;
+      s.examTracker.autoSeeded = true;
+    }
     if (!Array.isArray(s.examTracker.log)) s.examTracker.log = [];
     if (!s.checkins || typeof s.checkins !== "object") s.checkins = {};
   }
@@ -300,14 +312,19 @@
       });
     } else lines.push("  （今天还没录入）");
     lines.push("");
-    const sps = s.speakingTopics.filter((x) => x.tag === "今日必练" && !x.mastered);
-    lines.push("【口语作答】（请帮我批改升级）");
+    const actPrefix = `sp-d${n}-`;
+    const sps = s.speakingTopics.filter((x) => {
+      if (x.dayId) return x.dayId === (day && day.id);
+      if (/^sp-d\d+-/.test(String(x.id || ""))) return String(x.id).startsWith(actPrefix);
+      return x.tag === "今日必练" && !x.mastered;
+    });
+    lines.push(`【Day ${n} 口语作答】（请帮我批改升级）`);
     if (sps.length) {
       sps.forEach((x, i) => {
-        lines.push(`  Q${i + 1} [${x.part}] ${x.question}`);
+        lines.push(`  Q${i + 1} [${x.part} · ${x.topic}] ${x.question}`);
         lines.push(`  我的回答：${x.draft || "（未填写）"}`);
       });
-    } else lines.push("  （今天没有标记为“今日必练”的题）");
+    } else lines.push("  （今日暂无待批改的口语题）");
     lines.push("");
     const ws = s.writings.filter((w) => w.date === t);
     if (ws.length) {
@@ -381,7 +398,8 @@
     const estL = estimateBand("listening");
     const estR = estimateBand("reading");
     const estW = writingAvg();
-    const spDone = s.speakingTopics.filter((x) => x.polished).length;
+    const spPracticed = s.speakingTopics.filter((x) => String(x.draft || "").trim().length >= 8 || x.polished || x.mastered).length;
+    const spPolished = s.speakingTopics.filter((x) => x.polished).length;
 
     // 考位提醒
     const et = s.examTracker;
@@ -522,7 +540,7 @@
             <span>今日提醒</span>
           </div>
           <p>${esc(tip)}</p>
-          ${examWarn ? `<div class="exam-alert">${sinceCheck === null ? "尚未查询考位" : `已 ${sinceCheck} 天未查考位`} · 建议前往官网查看开封 / 郑州 1 月机考。</div>` : ""}
+          ${examWarn ? `<div class="exam-alert">${sinceCheck === null ? "尚未锁定正式考期" : `已 ${sinceCheck} 天未确认考位`} · 可在下方考位卡片记录正式场次。</div>` : ""}
         </div>
       </div>
 
@@ -531,7 +549,7 @@
       <div class="skill-grid">
         ${skill("L", "Listening · 听力", estL, `${s.practiceRecords.filter((r) => r.type === "listening").length} 次精听`)}
         ${skill("R", "Reading · 阅读", estR, `${s.practiceRecords.filter((r) => r.type === "reading").length} 次精读`)}
-        ${skill("S", "Speaking · 口语", null, `${spDone}/${s.speakingTopics.length} 题已升级`)}
+        ${skill("S", "Speaking · 口语", null, `已练 ${spPracticed}/${s.speakingTopics.length} 题${spPolished ? ` · 定稿 ${spPolished}` : ""}`)}
         ${skill("W", "Writing · 写作", estW, `${s.writings.length} 篇`)}
       </div>
 
@@ -578,16 +596,15 @@
         </div>
 
         <div class="card stat-card">
-          <h3 class="card-section-title">考位追踪</h3>
+          <h3 class="card-section-title">正式考期与场次</h3>
           ${et.booked
-            ? `<div class="booked-box">✓ 已报名<br><b>${esc(et.bookedInfo || "")}</b></div>
-               <button class="btn btn-sm btn-ghost full-width" data-dash="unbook">修改报名信息</button>`
-            : `<p class="muted">目标：开封 1 月机考（备选郑州）。每 1–2 天刷一次。</p>
-               <div class="check-status ${examWarn ? "warn" : "ok"}">${et.lastCheck ? `上次刷：${et.lastCheck}（${sinceCheck === 0 ? "今天" : sinceCheck + " 天前"}）` : "尚未查询官网考位"}</div>
+            ? `<div class="booked-box">✓ 已锁定考场<br><b>${esc(et.bookedInfo || "")}</b></div>
+               <button class="btn btn-sm btn-ghost full-width" data-dash="unbook">修改场次信息</button>`
+            : `<p class="muted">记录正式考试日期与上下午场次，便于倒计时与模考生物钟对齐。</p>
+               <div class="check-status ${examWarn ? "warn" : "ok"}">${et.lastCheck ? `上次确认：${et.lastCheck}（${sinceCheck === 0 ? "今天" : sinceCheck + " 天前"}）` : "尚未填写场次信息"}</div>
                <div class="btn-row">
-                 <a class="btn btn-sm btn-primary" href="https://ielts.neea.cn/" target="_blank" rel="noopener">雅思官网 ↗</a>
-                 <button class="btn btn-sm btn-outline" data-dash="checked">刚刷过</button>
-                 <button class="btn btn-sm btn-outline" data-dash="book">已报上</button>
+                 <button class="btn btn-sm btn-primary" data-dash="book">填写考期场次</button>
+                 <button class="btn btn-sm btn-outline" data-dash="checked">已确认</button>
                </div>`}
         </div>
       </div>
@@ -684,20 +701,22 @@
         App.save();
         App.toast("已记录，后天记得再刷一次");
       } else if (act === "book") {
-        const info = prompt("填写报名信息（如：2027-01-16 开封 机考）", "");
+        const info = prompt("填写正式考期与场次（如：2027-01-23（周六）· 上午口语 / 下午机考）", `${s.examDate || "2027-01-23"}（周六）· 上午口语 / 下午机考`);
         if (info === null) return;
         s.examTracker.booked = true;
         s.examTracker.bookedInfo = info.trim();
+        s.examTracker.userCleared = false;
         const m = info.match(/20\d\d-\d{2}-\d{2}/);
         if (m) s.examDate = m[0];
         App.save();
         App.refresh();
-        App.toast("考位已锁定，倒计时已同步");
+        App.toast("考期与场次已更新，倒计时已同步");
       } else if (act === "unbook") {
-        const info = prompt("修改报名信息（清空则恢复为“未报名”）", s.examTracker.bookedInfo || "");
+        const info = prompt("修改正式考期与场次（清空则切回待定状态）", s.examTracker.bookedInfo || "");
         if (info === null) return;
         s.examTracker.booked = Boolean(info.trim());
         s.examTracker.bookedInfo = info.trim();
+        s.examTracker.userCleared = !s.examTracker.booked;
         const m = info.match(/20\d\d-\d{2}-\d{2}/);
         if (m) s.examDate = m[0];
         App.save();
@@ -914,7 +933,7 @@
 
     $("btnSaveWriting").addEventListener("click", () => {
       const essay = $("wrEssay").value.trim();
-      if (!essay) return App.toast("正文还是空的哦");
+      if (!essay) return App.toast("请先输入作文正文");
       const s = S();
       const id = $("wrEditId").value;
       const payload = {
@@ -946,7 +965,7 @@
 
     $("btnCopyWriting").addEventListener("click", () => {
       const essay = $("wrEssay").value.trim();
-      if (!essay) return App.toast("正文还是空的哦");
+      if (!essay) return App.toast("请先输入作文正文");
       copyText(writingToAiText({ task: $("wrTask").value, prompt: $("wrPrompt").value.trim(), essay }));
     });
     $("btnCancelWriting").addEventListener("click", resetWritingForm);
@@ -2480,7 +2499,7 @@
       const dayTopic = (day && day.label && day.label.includes("·")) ? day.label.split("·").slice(1).join("·").trim() : "雅思机考闭关";
 
       if (themeEl) themeEl.textContent = `Day ${prog.activeSeq || 1} · ${dayTopic} · 距机考 ${daysLeft} 天`;
-      if (kickerEl) kickerEl.textContent = `DAY ${prog.activeSeq || 1} · 6H SPRINT · ${pct}%`;
+      if (kickerEl) kickerEl.textContent = `DAY ${prog.activeSeq || 1} · 8H SPRINT · ${pct}%`;
       if (metaEl) {
         metaEl.textContent = done >= total
           ? `今日 ${total} 项任务已全部完成 · 可复盘或刷闪卡`
@@ -5784,23 +5803,23 @@
       how: ["通读全文，点粗体词查看释义与同义替换", "不熟的词点「标为不熟」，明天会再次出现", "打开「英音朗读」，跟读两遍"],
       rule: "查看 10 个粗体词后自动完成" },
     { n: "2", dur: 20, title: "听力词拼写", go: "开始拼写", act: "cloze",
-      how: ["点「拼写挖空」，听力词会变成空格", "凭中文提示拼写，写完点「核对拼写」", "拼错的词看过答案后，再写一遍"],
+      how: ["点「拼写挖空」，听力词会变成空格", "结合右侧听音辅助卡盲听默写，写完点「核对拼写」", "拼错的词点「只重做错词」巩固一遍"],
       rule: "独立拼对 80% 自动完成，并勾选「词汇」" },
-    { n: "3", dur: 80, title: "听力真题与错题复盘", go: "打开听力工作台", jump: "practice", mode: "listening", tag: "听力",
+    { n: "3", dur: 120, title: "听力真题与错题复盘", go: "打开听力工作台", jump: "practice", mode: "listening", tag: "听力",
       how: ["在雅思哥 Pro 限时做完一篇，记下真实首做对题数", "贴入原文原地扫生词、看双语译文并复盘错题", "今日指定听力篇目全部存档后自动完成"],
       rule: "今日指定听力篇目全部填分存档后自动完成，并勾选「听力」" },
-    { n: "4", dur: 85, title: "阅读真题与同义替换", go: "打开阅读工作台", jump: "practice", mode: "reading", tag: "阅读",
-      how: ["计时 20 分钟做完一篇，填真实首做对题数", "贴入文章原地扫生词并双语对照精读", "今日指定阅读篇目全部存档后自动完成"],
+    { n: "4", dur: 120, title: "阅读真题与同义替换", go: "打开阅读工作台", jump: "practice", mode: "reading", tag: "阅读",
+      how: ["计时 20 分钟做完一篇，填真实首做对题数", "贴入文章与题目，优先收录题干生词与错题同义替换", "今日指定阅读篇目全部存档后自动完成"],
       rule: "今日指定阅读篇目全部填分存档后自动完成，并勾选「阅读」" },
     { n: "5", dur: 45, title: "机考写作", go: "开始写作", jump: "writing",
       how: ["__WRITING_PLAN__", "开启倒计时直接打字，用上今天的 3–5 个同义替换", "写完保存（不少于 40 词），汇报会附上全文"],
       rule: "保存一篇完整作文后自动完成" },
-    { n: "6", dur: 45, title: "口语开口练习", go: "开始口语", jump: "speaking", tag: "口语",
-      how: ["开 45 秒计时，不看稿说两遍", "把今日必练每一题的回答都打进作答框并保存", "朗读昨天升级后的版本"],
+    { n: "6", dur: 80, title: "口语开口练习", go: "开始口语", jump: "speaking", tag: "口语",
+      how: ["开计时器不看稿先开口说两遍", "把今日必练每一题的回答都打进作答框并保存", "大声朗读前一天升级后的 6.5 版本"],
       rule: "今日指定口语题全部保存草稿后自动完成，并勾选「口语」" },
-    { n: "7", dur: 35, title: "闪卡回顾", go: "开始闪卡", act: "flashcards",
-      how: ["第一轮看词选义，第二轮听音盲选", "犹豫或选错的词按 W 标为不熟", "不熟的词会编进明天的串文"],
-      rule: "完成看词选义 + 听音盲选两轮后自动完成" },
+    { n: "7", dur: 45, title: "闪卡回顾", go: "开始闪卡", act: "flashcards",
+      how: ["第一轮看词选义，第二轮听音选义", "选错先看例句提示再选，蒙对的点底部「记错了」", "不熟的词会自动同步生词本并在后续复现"],
+      rule: "完成看词选义 + 听音选义两轮后自动完成" },
     { n: "8", dur: 10, title: "提交今日汇报", go: "生成汇报", act: "report",
       how: ["生成汇报，确认今天的完成情况", "点「复制汇报」，发给 AI 教练", "收到批改后，次日内容会自动上线"],
       rule: "复制汇报后自动完成" }
@@ -7111,13 +7130,19 @@
     }
 
     function syncFcBodyLock() {
-      document.body.classList.toggle("fc-open", !modal.classList.contains("hidden"));
+      const isOpen = !modal.classList.contains("hidden");
+      document.body.classList.toggle("fc-open", isOpen);
+      if (!isOpen) {
+        if (App && typeof App.stopSpeak === "function") App.stopSpeak();
+        renderRoute();
+      }
     }
     if (window.MutationObserver) {
       new MutationObserver(syncFcBodyLock).observe(modal, { attributes: true, attributeFilter: ["class"] });
     }
 
     function openFlashcards(defaultScope) {
+      if (App && typeof App.stopSpeak === "function") App.stopSpeak();
       modal.classList.remove("hidden");
       syncFcBodyLock();
       const weakCount = collectPool("weak").length;
@@ -7378,6 +7403,8 @@
       renderDashboard();
       renderRoute();
       lazyDirty.dashboard = false;
+    } else if (name === "daily") {
+      renderRoute();
     } else if (name === "writing" && lazyDirty.writing) {
       renderWritingList();
       lazyDirty.writing = false;

@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261223b" />
-  <link rel="stylesheet" href="modules.css?v=20261223b" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261223b" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261223b" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261223b" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261223b" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261223b" />
+  <link rel="stylesheet" href="styles.css?v=20261226a" />
+  <link rel="stylesheet" href="modules.css?v=20261226a" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261226a" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261226a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261226a" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261226a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261226a" />
   <script>
     (function () {
       try {
@@ -105,7 +105,7 @@
       <div class="launch-pod" id="launchPod">
         <div class="launch-pod-top">
           <div class="launch-pod-info">
-            <div class="launch-pod-kicker" id="launchPodKicker">TODAY'S SPRINT · 6 HOURS</div>
+            <div class="launch-pod-kicker" id="launchPodKicker">TODAY'S SPRINT · 8 HOURS</div>
             <div class="launch-pod-meta" id="launchSplashMeta">今日任务 0 / 4 · 点击直接进入工作台</div>
             <div class="launch-pod-bar"><span id="launchPodFill" style="width:0%"></span></div>
           </div>
@@ -228,7 +228,7 @@
           </span>
           <h1 class="brand-title">BandUp</h1>
         </button>
-        <div class="countdown-pill" id="countdownPill" title="距离 2027-01-20 雅思机考剩余天数">
+        <div class="countdown-pill" id="countdownPill" title="距离 2027-01-23 雅思机考剩余天数">
           <strong class="countdown-days" id="daysLeft">--</strong>
           <span class="countdown-label">天</span>
         </div>
@@ -424,7 +424,7 @@
               </button>
               <button class="btn btn-sm btn-outline" id="btnReadPassage">
                 <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-                <span>英音朗读</span>
+                <span id="btnReadPassageLbl">英音朗读</span>
               </button>
               <button class="btn btn-sm btn-outline" id="btnJumpCoreList" title="展开并查看下方本日 50 个核心词汇表">
                 <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
@@ -452,6 +452,7 @@
                 <option value="all">全部核心词</option>
               </select>
               <button class="btn btn-primary btn-sm" id="btnCheckCloze">核对拼写</button>
+              <button class="btn btn-outline btn-sm" id="btnToggleClozeHints" type="button" title="在正文中显示或隐藏词旁中文提示">词旁提示</button>
               <button class="btn btn-outline btn-sm" id="btnRevealOneCloze" title="只看当前光标所在这一空的答案（该空不计入独立拼对分）">看当前空</button>
               <button class="btn btn-outline btn-sm" id="btnRevealCloze" title="显示全部未填/拼错的答案（不计入通关分）">显示全部</button>
               <button class="btn btn-ghost btn-sm" id="btnResetCloze" title="清空所有空格重新默写">重做</button>
@@ -1133,7 +1134,8 @@
         <div class="speaking-main">
           <div class="card speaking-filter-bar">
             <div class="filter-pills" id="spFilterPart">
-              <button class="pill active" data-part="all">全部 Part</button>
+              <button class="pill active" data-part="all">全部</button>
+              <button class="pill" data-part="今日必练">今日必练</button>
               <button class="pill" data-part="Part 1">Part 1</button>
               <button class="pill" data-part="Part 2">Part 2</button>
               <button class="pill" data-part="Part 3">Part 3</button>
@@ -1460,7 +1462,7 @@
 
       <div class="guide-seg-wrap">
         <div class="guide-seg" id="guideSegTabs" role="tablist">
-          <button class="guide-seg-btn active" data-guide-tab="flow" role="tab">每日 6 小时流</button>
+          <button class="guide-seg-btn active" data-guide-tab="flow" role="tab">每日 8 小时流</button>
           <button class="guide-seg-btn" data-guide-tab="modules" role="tab">网站模块图解</button>
           <button class="guide-seg-btn" data-guide-tab="loop" role="tab">工具协作闭环</button>
           <button class="guide-seg-btn" data-guide-tab="roadmap" id="guideRoadmapTabBtn" role="tab">三阶段冲刺</button>
@@ -1468,31 +1470,31 @@
       </div>
 
       <div class="guide-body" id="guideBody">
-        <!-- Panel 1: Crystal-Clear 1-to-8 Single-Track Linear Pipeline (6 Hours = 360m) -->
+        <!-- Panel 1: Crystal-Clear 1-to-8 Single-Track Linear Pipeline (8 Hours = 480m) -->
         <div class="guide-panel active" data-guide-panel="flow">
           <div class="guide-timebar-card">
             <div class="guide-timebar-top">
               <span class="guide-kicker">按 1 → 8 依次完成，每一步只做一件事</span>
-              <span class="guide-mono-stat">总计 6.0 小时（360 分钟）</span>
+              <span class="guide-mono-stat">总计 8.0 小时（480 分钟）</span>
             </div>
-            <div class="guide-timebar" aria-label="每日 6 小时 8 步分配">
+            <div class="guide-timebar" aria-label="每日 8 小时 8 步分配">
               <span class="gt-seg s-blue" style="flex:40" title="1 读串文 40m"></span>
               <span class="gt-seg s-sky" style="flex:20" title="2 拼写挖空 20m"></span>
-              <span class="gt-seg s-teal" style="flex:80" title="3 听力 80m"></span>
-              <span class="gt-seg s-indigo" style="flex:85" title="4 阅读 85m"></span>
+              <span class="gt-seg s-teal" style="flex:120" title="3 听力 120m"></span>
+              <span class="gt-seg s-indigo" style="flex:120" title="4 阅读 120m"></span>
               <span class="gt-seg s-purple" style="flex:45" title="5 写作 45m"></span>
-              <span class="gt-seg s-rose" style="flex:45" title="6 口语 45m"></span>
-              <span class="gt-seg s-amber" style="flex:35" title="7 动态闪卡 35m"></span>
+              <span class="gt-seg s-rose" style="flex:80" title="6 口语 80m"></span>
+              <span class="gt-seg s-amber" style="flex:45" title="7 动态闪卡 45m"></span>
               <span class="gt-seg s-ink" style="flex:10" title="8 交作业 10m"></span>
             </div>
             <div class="guide-timebar-legend">
               <span><i class="g-dot s-blue"></i>1 读串文 40m</span>
               <span><i class="g-dot s-sky"></i>2 拼写挖空 20m</span>
-              <span><i class="g-dot s-teal"></i>3 听力 80m</span>
-              <span><i class="g-dot s-indigo"></i>4 阅读 85m</span>
+              <span><i class="g-dot s-teal"></i>3 听力 120m</span>
+              <span><i class="g-dot s-indigo"></i>4 阅读 120m</span>
               <span><i class="g-dot s-purple"></i>5 写作 45m</span>
-              <span><i class="g-dot s-rose"></i>6 口语 45m</span>
-              <span><i class="g-dot s-amber"></i>7 刷闪卡 35m</span>
+              <span><i class="g-dot s-rose"></i>6 口语 80m</span>
+              <span><i class="g-dot s-amber"></i>7 刷闪卡 45m</span>
               <span><i class="g-dot s-ink"></i>8 交作业 10m</span>
             </div>
           </div>
@@ -1537,7 +1539,7 @@
                 <div class="lf-main">
                   <div class="lf-head-line">
                     <span class="lf-step-name">第 3 步 · 听力真题与错题复盘</span>
-                    <span class="lf-dur">80 分钟</span>
+                    <span class="lf-dur">120 分钟</span>
                     <span class="gt-done-pill hidden" data-step-done="听力">✓ 已完成</span>
                   </div>
                   <div class="lf-target" id="gtTargetListening">今日真题：剑10 Test 1 Part 1 & Part 2（电脑端雅思哥 Pro 机考）</div>
@@ -1553,7 +1555,7 @@
                 <div class="lf-main">
                   <div class="lf-head-line">
                     <span class="lf-step-name">第 4 步 · 阅读真题与同义替换</span>
-                    <span class="lf-dur">85 分钟</span>
+                    <span class="lf-dur">120 分钟</span>
                     <span class="gt-done-pill hidden" data-step-done="阅读">✓ 已完成</span>
                   </div>
                   <div class="lf-target" id="gtTargetReading">今日真题：剑10 Test 1 Passage 1（限时 20 分钟做完）</div>
@@ -1584,7 +1586,7 @@
                 <div class="lf-main">
                   <div class="lf-head-line">
                     <span class="lf-step-name">第 6 步 · 口语开口练习</span>
-                    <span class="lf-dur">45 分钟</span>
+                    <span class="lf-dur">80 分钟</span>
                     <span class="gt-done-pill hidden" data-step-done="口语">✓ 已完成</span>
                   </div>
                   <div class="lf-target" id="gtTargetSpeaking">今日必练：口语 Part 1 Accommodation 住宿 3 题</div>
@@ -1600,7 +1602,7 @@
                 <div class="lf-main">
                   <div class="lf-head-line">
                     <span class="lf-step-name">第 7 步 · 闪卡回顾</span>
-                    <span class="lf-dur">35 分钟</span>
+                    <span class="lf-dur">45 分钟</span>
                   </div>
                   <p class="lf-desc">第一轮看词选义，第二轮听音选义。犹豫或选错的词按 W 标为不熟，明天的串文会再次编入。</p>
                 </div>
@@ -1773,9 +1775,9 @@
           </div>
 
           <div class="guide-boundary-box">
-            <div class="gb-b-head">碎片辅助工具边界（不占用每天 6 小时闭关主时间）</div>
+            <div class="gb-b-head">碎片辅助工具边界（不占用每天 8 小时闭关主时间）</div>
             <div class="gb-b-row">
-              <div><b>不背单词</b>：仅在通勤、排队或睡前补刷核心词，正式 6 小时用本网站串文与动态闪卡。</div>
+              <div><b>不背单词</b>：仅在通勤、排队或睡前补刷核心词，正式 8 小时用本网站串文与动态闪卡。</div>
               <div><b>每日英语听力 CNN 10</b>：仅作碎片磨耳朵培养语感；核心精听一律只用剑桥雅思真题。</div>
             </div>
           </div>
@@ -1841,7 +1843,7 @@
 
           <div class="guide-seat-alert">
             <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-            <span><b>考位抢报提醒</b>：每 1–2 天刷新雅思官网，抢 <b>2027-01-20 前后开封机考考位</b>（郑州机考作为备选）。</span>
+            <span><b>正式考场生物钟</b>：已锁定 <b>2027-01-23（周六）上午口语 · 下午机考（听/读/写）</b>，考前 10 天模考严格按此时间段校准状态。</span>
           </div>
         </div>
       </div>
@@ -1886,7 +1888,7 @@
       </div>
 
       <div class="modal-footer cloud-modal-footer guide-footer">
-        <button type="button" class="btn btn-ghost btn-sm" id="btnClSwitchGuide">查看 6 小时指南 →</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnClSwitchGuide">查看 8 小时指南 →</button>
         <button type="button" class="cloud-act-btn cloud-act-primary" id="btnClOpenReport">生成今日汇报发 AI</button>
       </div>
     </div>
@@ -1962,8 +1964,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261223b"></script>
-  <script src="app.js?v=20261223b"></script>
-  <script src="modules.js?v=20261223b"></script>
+  <script src="data.js?v=20261226a"></script>
+  <script src="app.js?v=20261226a"></script>
+  <script src="modules.js?v=20261226a"></script>
 </body>
 </html>

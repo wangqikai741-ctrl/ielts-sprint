@@ -5400,6 +5400,21 @@ body.dark .cw-repeat-tag { color: #a5b4fc; }
 body.fc-open {
   overflow: hidden !important;
 }
+body.fc-open .toast {
+  top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+  bottom: auto !important;
+  animation-name: fcToastDrop !important;
+}
+@keyframes fcToastDrop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
 .fc-backdrop {
   padding: 0 !important;
   align-items: center !important;
@@ -9892,6 +9907,10 @@ body.dark .tmm-ic.is-muted   { background: rgba(255, 255, 255, 0.09); color: var
   }
   .main-container {
     padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .toast {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    max-width: 90vw;
   }
 }
 
