@@ -173,7 +173,7 @@ body.dark .topbar {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  transition: all 0.15s ease;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .nav-tab:hover {
@@ -246,7 +246,7 @@ body.dark .topbar {
   font-weight: 600;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: all 0.15s;
+  transition: transform 0.15s var(--ease-spring), opacity 0.15s ease;
 }
 
 .btn:disabled {
@@ -389,7 +389,8 @@ body.dark .topbar {
 .progress-fill {
   height: 100%;
   background: linear-gradient(90deg, var(--primary), #10b981);
-  transition: width 0.25s ease;
+  transform-origin: left;
+  transition: transform 0.25s var(--ease-spring);
 }
 
 .task-strip {
@@ -1478,15 +1479,17 @@ body.dark .sr-occ-pill.is-pr {
 }
 
 .vocab-meaning-blur {
-  filter: blur(5px);
+  color: transparent;
+  text-shadow: 0 0 7px var(--text-muted);
   cursor: pointer;
   user-select: none;
-  transition: filter 0.15s;
+  transition: color 0.15s ease;
 }
 
 .vocab-meaning-blur:hover,
 .vocab-meaning-blur.revealed {
-  filter: none;
+  color: var(--text);
+  text-shadow: none;
 }
 
 .vocab-note-text {
@@ -1729,6 +1732,8 @@ body.dark .sr-occ-pill.is-pr {
 }
 
 /* Modals */
+body.modal-open { overflow: hidden; overscroll-behavior: none; }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

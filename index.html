@@ -18,24 +18,27 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261226e" />
-  <link rel="stylesheet" href="modules.css?v=20261226e" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261226e" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261226e" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261226e" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261226e" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261226e" />
+  <link rel="stylesheet" href="styles.css?v=20261227a" />
+  <link rel="stylesheet" href="modules.css?v=20261227a" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261227a" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261227a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261227a" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261227a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261227a" />
   <script>
     (function () {
       try {
         var k = "bandup_cloud_session_v1";
-        var raw = sessionStorage.getItem(k) || localStorage.getItem(k);
-        if (raw) {
-          var obj = JSON.parse(raw);
-          if (obj && obj.token && obj.deviceId && (!obj.expires || obj.expires > Date.now())) {
-            document.documentElement.classList.add("has-saved-session");
-          }
-        }
+        [sessionStorage, localStorage].some(function (store) {
+          try {
+            var obj = JSON.parse(store.getItem(k));
+            if (obj && obj.token && obj.deviceId && obj.expires > Date.now()) {
+              document.documentElement.classList.add("has-saved-session");
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        });
         var st = localStorage.getItem("ielts_sprint_workbench_v1");
         if (st && JSON.parse(st).dark) {
           document.documentElement.classList.add("pre-dark");
@@ -109,11 +112,11 @@
           <div class="launch-pod-info">
             <div class="launch-pod-kicker" id="launchPodKicker">TODAY'S SPRINT · 8 HOURS</div>
             <div class="launch-pod-meta" id="launchSplashMeta">今日任务 0 / 4 · 点击直接进入工作台</div>
-            <div class="launch-pod-bar"><span id="launchPodFill" style="width:0%"></span></div>
+            <div class="launch-pod-bar"><span id="launchPodFill" style="transform:scaleX(0)"></span></div>
           </div>
           <button type="button" class="launch-enter-btn" id="btnLaunchEnter">
             <span>进入学习</span>
-            <svg class="launch-arrow-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg>
+            <svg class="launch-arrow-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="13 6 19 12 13 18"></polyline></svg>
           </button>
         </div>
 
@@ -215,7 +218,7 @@
 
         <button type="submit" class="auth-cta-btn auth-submit" id="authSubmitBtn">
           <span class="auth-cta-lbl">进入学习空间</span>
-          <svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+          <svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
         </button>
 
         <div class="auth-status-line" id="authStatusLine" role="status" aria-live="polite"></div>
@@ -331,7 +334,7 @@
                 <span class="tmm-sub">扫词溯源</span>
               </button>
               <button type="button" class="tmm-item" id="btnOpenGuide" role="menuitem">
-                <span class="tmm-ic is-crimson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"></circle><polygon points="16.4 7.6 13.8 13.8 10.2 10.2" fill="currentColor" stroke="currentColor" stroke-width="1.1"></polygon><polygon points="7.6 16.4 10.2 10.2 13.8 13.8" fill="none" stroke="currentColor" stroke-width="1.35" opacity="0.62"></polygon></svg></span>
+                <span class="tmm-ic is-crimson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"></circle><polygon points="16.4 7.6 13.8 13.8 10.2 10.2" fill="currentColor" stroke="currentColor" stroke-width="1.8"></polygon><polygon points="7.6 16.4 10.2 10.2 13.8 13.8" fill="none" stroke="currentColor" stroke-width="1.8" opacity="0.62"></polygon></svg></span>
                 <span class="tmm-tx">执行指南</span>
                 <span class="tmm-sub" id="guideMenuSub">冲刺手册</span>
               </button>
@@ -379,7 +382,7 @@
       <span>查词</span>
     </button>
     <button class="hl-action" id="hlAddWordBtn" title="加入生词本并记录翻译">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
       <span>记生词</span>
     </button>
   </div>
@@ -415,7 +418,7 @@
         <div class="day-task-drawer hidden" id="dailyTaskDrawer">
           <div class="hidden" aria-hidden="true">
             <div id="dayCompactPills"></div>
-            <div class="progress-bar"><div class="progress-fill" id="dayProgressFill" style="width: 0%"></div></div>
+            <div class="progress-bar"><div class="progress-fill" id="dayProgressFill" style="transform:scaleX(0)"></div></div>
           </div>
           <div class="task-strip" id="dailyTaskList"></div>
           <details class="completed-tasks-fold hidden" id="completedTasksFold">
@@ -593,7 +596,7 @@
                 </button>
                 <button class="btn btn-sm btn-primary" id="btnInspSave" disabled>存进生词本</button>
                 <button class="insp-mobile-close" id="btnCloseMobileInsp" type="button" title="收起词卡" aria-label="收起词卡">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
               </div>
             </div>
@@ -603,7 +606,7 @@
                 <span id="inspWeakLabel">标为不熟 · 明日复现</span>
               </button>
               <button type="button" class="insp-m-btn is-master" id="btnInspMaster">
-                <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                <svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 <span id="inspMasterLabel">已背熟</span>
               </button>
             </div>
@@ -711,7 +714,7 @@
 
         <!-- Filter & Search -->
         <div class="vocab-filter-bar">
-          <input type="text" id="vbSearch" class="text-input input-sm" placeholder="搜索单词、翻译或备注…" />
+          <input type="search" aria-label="搜索生词本" id="vbSearch" class="text-input input-sm" placeholder="搜索单词、翻译或备注…" />
           <select id="vbFilterCat" class="select-input select-sm">
             <option value="all">全部分类</option>
             <option value="听力拼写">听力拼写</option>
@@ -795,7 +798,7 @@
             <div class="pr-quick-parts" id="prQuickParts" aria-label="切换本套不同篇目"></div>
             <button type="button" class="btn btn-ghost btn-sm pr-sched-toggle" id="btnToggleSchedule" aria-expanded="false">
               <span class="pr-sched-toggle-lbl">排期预览</span>
-              <svg class="pr-sched-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+              <svg class="pr-sched-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
           </div>
         </div>
@@ -992,7 +995,7 @@
                 <span class="pr-stage-num is-s3">03</span>
                 <span class="pr-stage-title">核对答案 & 同义替换总结（选填）</span>
                 <span class="pr-stage-inline-hint">粘贴我的答案与标准答案自动标错，再总结题干和原文的同义替换</span>
-                <svg class="pr-err-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                <svg class="pr-err-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
               </summary>
               <div class="pr-err-body">
                 <!-- 3A: My Answers vs Standard Answers (Supports Screenshot Paste + OCR) -->
@@ -1083,6 +1086,7 @@
         <div class="practice-list-col" id="practiceArchiveWrap">
           <div class="pr-archive-bar">
             <h3 class="pr-archive-title" id="prArchiveTitle">已存档的听力记录</h3>
+            <input type="search" id="prArchiveSearch" class="text-input input-sm" placeholder="搜索篇目、原文或笔记" aria-label="搜索当前科目存档" />
             <span class="pr-archive-hint">点任意记录的「载入精听 / 精读」可随时回到上方继续查词与看译文</span>
           </div>
           <div id="practiceRecordsList" class="records-stack"></div>
@@ -1255,7 +1259,7 @@
               <span class="cloud-dot is-lg" id="cloudModalDot"></span>
               <div>
                 <div class="cloud-status-title" id="cloudStatusTitle">云端实时同步中</div>
-                <div class="cloud-status-sub" id="cloudStatusText">所有改动自动同步至所有在线设备</div>
+                <div class="cloud-status-sub" id="cloudStatusText" role="status">所有改动自动同步至所有在线设备</div>
               </div>
             </div>
             <div class="cloud-sync-btns">
@@ -1903,7 +1907,7 @@
       </div>
 
       <div class="cl-bar-wrap">
-        <div class="gc-bar-track"><div class="gc-bar-fill" id="gcBarFill" style="width:0%"></div></div>
+        <div class="gc-bar-track"><div class="gc-bar-fill" id="gcBarFill" style="transform:scaleX(0)"></div></div>
       </div>
 
       <div class="cl-modal-body">
@@ -1995,8 +1999,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261226e"></script>
-  <script src="app.js?v=20261226e"></script>
-  <script src="modules.js?v=20261226e"></script>
+  <script src="data.js?v=20261227a"></script>
+  <script src="app.js?v=20261227a"></script>
+  <script src="modules.js?v=20261227a"></script>
 </body>
 </html>

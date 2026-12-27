@@ -6,7 +6,7 @@
   const SF = {
     speaker: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`,
     star: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
-    starFill: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
+    starFill: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`,
     copy: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`,
     spark: `<svg class="sf-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"></path></svg>`
   };
@@ -23,7 +23,6 @@
   let clozeLastWrongWords = [];
   let transMode = false;
   let hideVocabCn = false;
-  let currentPracticeFilter = "listening";
   let currentPracticeMode = "listening";
   let currentSpFilter = "all";
   let activeHighlightContainer = null;
@@ -119,10 +118,10 @@
     };
   }
 
-  function saveState() {
+  function saveState(scope = "all") {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      document.dispatchEvent(new CustomEvent("ielts:saved"));
+      if (scope !== "theme") document.dispatchEvent(new CustomEvent("ielts:saved", { detail: scope }));
     } catch (e) {
       showToast("本地存储空间不足，请先导出备份");
     }
@@ -132,11 +131,12 @@
   const $ = (id) => document.getElementById(id);
 
   function escapeHtml(str) {
-    return String(str || "")
+    return String(str ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function showToast(msg) {
@@ -296,26 +296,19 @@
     next();
   }
 
+  function scheduleSpeech(text, rate, delay) {
+    stopSpeaking();
+    const seq = activeSpeakSeq;
+    activeAudioTimer = setTimeout(() => {
+      if (seq === activeSpeakSeq && !document.hidden) speakText(text, rate);
+    }, delay);
+  }
+
   function speakText(text, rate = 0.98) {
     const clean = String(text || "").trim();
     if (!clean) return;
-    passageReading = false;
-    syncReadPassageBtn();
-    const seq = ++activeSpeakSeq;
-    if (activeAudioTimer) {
-      clearTimeout(activeAudioTimer);
-      activeAudioTimer = null;
-    }
-    if (activeDictAudio) {
-      try {
-        activeDictAudio.onplaying = null;
-        activeDictAudio.onerror = null;
-        activeDictAudio.pause();
-        activeDictAudio.currentTime = 0;
-      } catch (e) { /* ignore */ }
-      activeDictAudio = null;
-    }
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    stopSpeaking();
+    const seq = activeSpeakSeq;
 
     // Use consistent studio British RP human pronunciation for single words & short phrases
     // (Generous 2500ms network budget + monotonic seq prevents 1st-click TTS / 2nd-click RP mismatch)
@@ -360,10 +353,9 @@
       if (audio.readyState < 3 && !dictAudioReady.has(key)) {
         activeAudioTimer = setTimeout(() => fallback(true), 2500);
       }
-      const playPromise = audio.play();
-      if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => fallback(false));
-      }
+      try {
+        audio.play()?.catch(() => fallback(false));
+      } catch (e) { fallback(true); }
       return;
     }
 
@@ -897,7 +889,8 @@
   function ensureWordStat(rawWord) {
     if (!state.wordStats || typeof state.wordStats !== "object") state.wordStats = {};
     const key = String(rawWord || "").trim().toLowerCase();
-    if (!state.wordStats[key]) {
+    if (key === "__proto__") return {};
+    if (!Object.prototype.hasOwnProperty.call(state.wordStats, key)) {
       state.wordStats[key] = { status: "learning", weakMarks: 0, quizRight: 0, quizWrong: 0, lastReviewed: "" };
     }
     return state.wordStats[key];
@@ -913,17 +906,13 @@
     // Clicking "标为不熟" again on the inspector card cleanly undoes the mark (no double-counting!)
     if (!opts.fromQuiz && st.status === "weak") {
       st.status = "learning";
-      if (st.weakMarkedDate === today || (!st.weakMarkedDate && st.lastReviewed === today)) {
-        st.weakMarks = 0;
-      } else {
-        st.weakMarks = Math.max(0, (st.weakMarks || 1) - 1);
-      }
+      st.weakMarks = Math.max(0, (st.weakMarks || 1) - 1);
       delete st.weakMarkedDate;
       // Remove auto-added vocab entry if it was only created by this weak click
       state.vocabBook = state.vocabBook.filter(
-        (v) => !(v.word.toLowerCase() === word.toLowerCase() && v.autoFromWeak)
+        (v) => !(v.word.toLowerCase() === word.toLowerCase() && v.autoFromWeak && v.createdAt === today && !st.weakMarks)
       );
-      saveState();
+      saveState("vocab");
       renderVocabBook();
       renderCoreWordList();
       refreshSavedWordHighlights();
@@ -991,7 +980,7 @@
       });
     }
 
-    saveState();
+    saveState("vocab");
     renderVocabBook();
     renderCoreWordList();
     refreshSavedWordHighlights();
@@ -1012,11 +1001,9 @@
     // Clicking "已背熟" again on the inspector card cleanly toggles it off
     if (!opts.fromQuiz && st.status === "mastered") {
       st.status = "learning";
-      if (st.weakMarkedDate === today || (!st.weakMarkedDate && st.lastReviewed === today)) {
-        st.weakMarks = 0;
-        delete st.weakMarkedDate;
-      }
-      saveState();
+      const saved = state.vocabBook.find((v) => v.word.toLowerCase() === word.toLowerCase());
+      if (saved) saved.mastered = false;
+      saveState("vocab");
       renderVocabBook();
       renderCoreWordList();
       refreshSavedWordHighlights();
@@ -1031,8 +1018,8 @@
     st.status = "mastered";
     if (opts.fromQuiz) st.quizRight = (st.quizRight || 0) + 1;
     // Clear same-day accidental weak mark when switching back to mastered
-    if (st.weakMarkedDate === today || (!st.weakMarkedDate && st.lastReviewed === today)) {
-      st.weakMarks = 0;
+    if (st.weakMarkedDate === today) {
+      st.weakMarks = Math.max(0, (st.weakMarks || 1) - 1);
       delete st.weakMarkedDate;
     }
     st.lastReviewed = today;
@@ -1046,7 +1033,7 @@
       }
     }
 
-    saveState();
+    saveState("vocab");
     renderVocabBook();
     renderCoreWordList();
     refreshSavedWordHighlights();
@@ -1093,7 +1080,9 @@
   async function enrichVocabById(vocabId, silent = false) {
     const item = state.vocabBook.find((v) => v.id === vocabId);
     if (!item) return null;
-    const res = await lookupWordOnline(item.word);
+    const word = item.word;
+    const res = await lookupWordOnline(word);
+    if (item.word !== word || !state.vocabBook.includes(item)) return null;
     if (!res) {
       if (!silent) showToast(`未能在线查到「${item.word}」，可点击编辑手动补充`);
       return null;
@@ -1113,7 +1102,7 @@
     } else if (item.note && res.synonyms && res.synonyms.length && !item.note.includes("同义")) {
       item.note = `同义替换：${res.synonyms.join(" / ")} · ${item.note}`;
     }
-    saveState();
+    saveState("vocab");
     renderVocabBook();
     renderCoreWordList();
     if (!silent) showToast(`已自动补全「${item.word}」的释义与同义词`);
@@ -1136,13 +1125,14 @@
     if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
+  const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   function smartScrollToEl(el, extraGap = 14) {
     if (!el) return;
     const topbar = document.querySelector(".topbar");
     const topbarH = topbar ? topbar.getBoundingClientRect().height : 0;
     const stickyOffset = topbarH + extraGap;
     const targetTop = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - stickyOffset));
-    window.scrollTo({ top: targetTop, behavior: "smooth" });
+    window.scrollTo({ top: targetTop, behavior: scrollBehavior() });
   }
 
   function closeMobileInspectorSheet() {
@@ -1162,6 +1152,7 @@
         hideHlToolbar();
         closeMobileInspectorSheet();
         stopSpeaking();
+        if (btn.dataset.tab === "vocab" && vocabDirty) renderVocabBook();
         if (btn.dataset.tab === "daily") {
           requestAnimationFrame(() => fitSelectWidth($("daySelect")));
         }
@@ -1197,6 +1188,7 @@
       });
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && !moreMenu.classList.contains("hidden")) {
+          e.preventDefault();
           closeTopbarMoreMenu();
         }
       });
@@ -1208,8 +1200,9 @@
     $("btnTheme").addEventListener("click", () => {
       state.dark = !state.dark;
       document.body.classList.toggle("dark", state.dark);
+      document.documentElement.classList.toggle("pre-dark", state.dark);
       syncThemeMenuText();
-      saveState();
+      saveState("theme");
     });
   }
 
@@ -1244,7 +1237,7 @@
     const activeDay = getActiveSequentialDay();
     sel.innerHTML = ordered
       .map((d) => {
-        const isDone = Array.isArray(d.tasks) && d.tasks.length > 0 && d.tasks.every((t) => t.done);
+        const isDone = isDayCompleted(d);
         const suffix = state.days.length > 1
           ? (isDone ? " · 已完成" : (activeDay && d.id === activeDay.id ? " · 当前" : ""))
           : "";
@@ -1287,12 +1280,12 @@
     const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
 
     $("dayProgressText").textContent = `${doneCount}/${tasks.length}`;
-    $("dayProgressFill").style.width = `${pct}%`;
+    $("dayProgressFill").style.transform = `scaleX(${pct / 100})`;
 
     // Compact 1-line status pills: completed items softly dim; when all done, collapse into 1 clean pill
     if (pillsBox) {
       if (tasks.length > 0 && pendingTasks.length === 0) {
-        pillsBox.innerHTML = `<span class="day-pill-all-done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>本日 ${doneCount} 项已全部完成</span></span>`;
+        pillsBox.innerHTML = `<span class="day-pill-all-done"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg><span>本日 ${doneCount} 项已全部完成</span></span>`;
       } else {
         pillsBox.innerHTML = tasks
           .map((t) => {
@@ -1337,12 +1330,29 @@
     }
   }
 
+  function highlightHtml(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    for (const el of template.content.querySelectorAll("*")) {
+      if (!["P", "BR", "SPAN", "MARK", "STRONG", "EM", "B", "I"].includes(el.tagName)) {
+        el.replaceWith(document.createTextNode(el.textContent));
+        continue;
+      }
+      const classes = [...el.classList].filter((c) => /^(core-word|saved-word|user-hl-[a-z]+)$/.test(c));
+      const word = el.getAttribute("data-word");
+      for (const name of el.getAttributeNames()) el.removeAttribute(name);
+      if (classes.length) el.className = classes.join(" ");
+      if (word && el.tagName === "SPAN") el.dataset.word = word;
+    }
+    return template.innerHTML;
+  }
+
   function buildPassageHtml(day) {
     const paragraphs = day.passageParagraphs || [];
     if (!clozeMode) {
       // Check if user has saved highlights for this day
       if (state.passageHighlights[day.id]) {
-        return state.passageHighlights[day.id];
+        return highlightHtml(state.passageHighlights[day.id]);
       }
       return paragraphs
         .map((p) => {
@@ -1411,6 +1421,7 @@
   }
 
   function renderPassage() {
+    ++inspLookupSeq;
     const day = getCurrentDay();
     if (!day) return;
     $("passageTitle").textContent = day.title || day.label;
@@ -1429,7 +1440,7 @@
 
     // Pre-populate right-hand word inspector with the first core word of the day (zero scroll, zero audio)
     if (Array.isArray(day.words) && day.words.length) {
-      const stillInDay = currentInspectedWord && day.words.some((w) => w.word.toLowerCase() === currentInspectedWord.word.toLowerCase());
+      const stillInDay = currentInspectedWord && day.words.includes(currentInspectedWord);
       if (!stillInDay) {
         const firstSpan = document.querySelector("#passageContent .core-word");
         const firstKey = (firstSpan && firstSpan.dataset.word) || day.words[0].word;
@@ -1540,6 +1551,7 @@
     });
 
     $("coreWordCount").textContent = filtered.length;
+    if (!$("coreWordDrawer").open) return;
     const list = $("coreWordList");
     if (!filtered.length) {
       list.innerHTML = `<div class="empty-state">没有匹配的词汇</div>`;
@@ -1678,6 +1690,7 @@
 
   function renderInspectorWordObj(wObj) {
     if (!wObj) return;
+    const sameWord = currentInspectedWord?.word?.toLowerCase() === wObj.word.toLowerCase();
     currentInspectedWord = wObj;
     // Preload studio British RP audio immediately while Kai reads the meaning so clicking "英音" is 0ms instant
     preloadWordAudio(wObj.word);
@@ -1831,7 +1844,9 @@
     $("btnInspSave").textContent = saved ? "✓ 已在生词本" : "存进生词本";
 
     $("inspNoteWrap").classList.remove("hidden");
-    $("inspNoteInput").value = state.wordNotes[wObj.word.toLowerCase()] || "";
+    if (!sameWord || !$("inspNoteInput").matches(":focus")) {
+      $("inspNoteInput").value = state.wordNotes[wObj.word.toLowerCase()] || "";
+    }
   }
 
   function addWordToVocabBook(entry) {
@@ -1850,7 +1865,7 @@
       if (entry.example && !existing.example) existing.example = entry.example;
       if (entry.note) existing.note = entry.note;
       existing.mastered = false;
-      saveState();
+      saveState("vocab");
       renderVocabBook();
       renderCoreWordList();
       refreshSavedWordHighlights();
@@ -1875,7 +1890,7 @@
       mastered: false,
       createdAt: todayStr()
     });
-    saveState();
+    saveState("vocab");
     renderVocabBook();
     renderCoreWordList();
     refreshSavedWordHighlights();
@@ -1950,7 +1965,8 @@
   }
 
   function applyHighlightColor(color) {
-    if (!savedSelectionRange || !activeHighlightContainer) return;
+    if (!savedSelectionRange || !activeHighlightContainer || !activeHighlightContainer.isConnected ||
+        !activeHighlightContainer.contains(savedSelectionRange.commonAncestorContainer)) return;
 
     const range = savedSelectionRange;
     if (color === "clear") {
@@ -2001,13 +2017,13 @@
       const day = getCurrentDay();
       if (day) {
         state.passageHighlights[day.id] = serializeCleanPassageHtml(activeHighlightContainer);
-        saveState();
+        saveState("notes");
       }
     } else if (activeHighlightContainer.dataset.prId) {
       const rec = state.practiceRecords.find((r) => r.id === activeHighlightContainer.dataset.prId);
       if (rec) {
         rec.excerptHtml = activeHighlightContainer.innerHTML;
-        saveState();
+        saveState("notes");
       }
     }
 
@@ -2016,26 +2032,37 @@
   }
 
   // ==================== TAB 2: VOCAB BOOK ====================
+  function updateVocabStats() {
+    const pending = state.vocabBook.filter((v) => !v.mastered).length;
+    $("vocabStats").textContent = `共 ${state.vocabBook.length} 词 · 待掌握 ${pending} 词`;
+  }
+
+  let vocabDirty = false;
   function renderVocabBook() {
+    vocabDirty = !$("tab-vocab").classList.contains("active") || document.body.classList.contains("fc-open");
+    if (vocabDirty) return;
     const q = $("vbSearch").value.trim().toLowerCase();
     const cat = $("vbFilterCat").value;
     const status = $("vbFilterStatus").value;
 
     const total = state.vocabBook.length;
-    const unmasteredCount = state.vocabBook.filter((v) => !v.mastered).length;
-    $("vocabStats").textContent = `共 ${total} 词 · 待掌握 ${unmasteredCount} 词`;
+    updateVocabStats();
 
     const filtered = state.vocabBook.filter((v) => {
       if (cat !== "all" && v.category !== cat) return false;
       if (status === "unmastered" && v.mastered) return false;
       if (status === "mastered" && !v.mastered) return false;
-      if (q && !v.word.toLowerCase().includes(q) && !v.meaning.toLowerCase().includes(q) && !(v.note || "").toLowerCase().includes(q)) {
+      if (q && !v.word.toLowerCase().includes(q) && ![v.meaning, v.note, v.synonyms].some((field) => String(field || "").toLowerCase().includes(q))) {
         return false;
       }
       return true;
     });
 
     const container = $("vocabList");
+    if (!filtered.length && total) {
+      container.innerHTML = `<div class="empty-state">没有匹配的生词，试试其他关键词或筛选条件。</div>`;
+      return;
+    }
     if (!filtered.length) {
       container.innerHTML = `<div class="empty-state">还没有生词。在串文里点词收藏，或在上方直接添加。</div>`;
       return;
@@ -2142,7 +2169,7 @@
     $("btnQuizSpeak").onclick = () => speakText(item.word);
     $("btnQuizSubmit").onclick = check;
     input.onkeydown = (e) => {
-      if (e.key === "Enter") check();
+      if (!e.isComposing && e.key === "Enter") check();
     };
     $("btnQuizSkip").onclick = () => {
       $("quizFeedback").innerHTML = `正确答案：<strong>${escapeHtml(item.word)}</strong> <button class="btn btn-sm btn-outline" id="btnQuizNext" style="margin-left:8px;">下一题 →</button>`;
@@ -2255,8 +2282,14 @@
     };
   }
 
+  function hasPracticeScore(r) {
+    const c = Number(r.correct), total = Number(r.total);
+    return /^\d+$/.test(String(r.correct ?? "").trim()) && Number.isInteger(total) &&
+      total > 0 && total <= 40 && c <= total;
+  }
+
   function estimatePracticeBand(records, type) {
-    const valid = records.filter((r) => Number(r.total) > 0 && r.correct !== "" && r.correct !== null);
+    const valid = records.filter(hasPracticeScore);
     if (!valid.length) return "--";
     const recent = valid.slice(0, 6);
     const avgRatio = recent.reduce((s, r) => s + Number(r.correct) / Number(r.total), 0) / recent.length;
@@ -2272,7 +2305,6 @@
 
   function syncPracticeModeUI() {
     const isListen = currentPracticeMode === "listening";
-    currentPracticeFilter = currentPracticeMode;
     if ($("prType")) $("prType").value = currentPracticeMode;
 
     if ($("practiceModeSwitch")) {
@@ -2517,6 +2549,7 @@
   }
 
   let currentAnswerShot = "";
+  let shotRevision = 0;
   let tesseractLoadPromise = null;
 
   function openImageLightbox(src, title = "答案核对截图") {
@@ -2563,6 +2596,7 @@
   }
 
   function setPracticeAnswerShot(dataUrl) {
+    shotRevision++;
     currentAnswerShot = String(dataUrl || "");
     const drop = $("prAnsShotDrop");
     const prevWrap = $("prAnsShotPreviewWrap");
@@ -2674,6 +2708,7 @@
 
   async function runAnswerShotOcr() {
     if (!currentAnswerShot) return showToast("请先粘贴或上传答案截图");
+    const revision = shotRevision;
     const btn = $("btnPrOcrShot");
     const lbl = $("btnPrOcrShotLbl");
     const ocrBox = $("prOcrResultBox");
@@ -2681,14 +2716,16 @@
     if (lbl) lbl.textContent = "载入识别引擎…";
     try {
       const Tesseract = await loadTesseractJs();
+      if (revision !== shotRevision) return;
       if (lbl) lbl.textContent = "识别图中文字…";
       const res = await Tesseract.recognize(currentAnswerShot, "eng", {
         logger: (m) => {
-          if (m && m.status === "recognizing text" && typeof m.progress === "number" && lbl) {
+          if (revision === shotRevision && m && m.status === "recognizing text" && typeof m.progress === "number" && lbl) {
             lbl.textContent = `识别中 ${Math.round(m.progress * 100)}%`;
           }
         }
       });
+      if (revision !== shotRevision) return;
       const rawText = (res && res.data && res.data.text) || "";
       const parsed = parseIeltsOcrAnswerText(rawText);
       if (!ocrBox) return;
@@ -2734,7 +2771,7 @@
         `;
       }
     } catch (e) {
-      showToast("识别引擎加载失败，可直接点缩略图放大对照（截图已保存）");
+      if (revision === shotRevision) showToast("识别引擎加载失败，可直接点缩略图放大对照（截图已保存）");
     } finally {
       if (btn) btn.disabled = false;
       if (lbl) lbl.textContent = "识别图中答案";
@@ -2756,6 +2793,20 @@
     box.innerHTML = renderAnswerDiffHtml(diff, true);
   }
 
+  function filterArchive() {
+    const q = $("prArchiveSearch").value.trim().toLowerCase();
+    const list = $("practiceRecordsList");
+    let count = 0;
+    const cards = list.querySelectorAll("[data-rec-card]");
+    cards.forEach((card) => {
+      const match = !q || card.textContent.toLowerCase().includes(q);
+      card.classList.toggle("hidden", !match);
+      if (match) count++;
+    });
+    const empty = list.querySelector(".archive-empty");
+    if (empty) empty.classList.toggle("hidden", count > 0);
+  }
+
   function renderPracticeRecords() {
     const all = state.practiceRecords;
     const listen = all.filter((r) => r.type === "listening");
@@ -2767,7 +2818,7 @@
     if ($("statReadCount")) $("statReadCount").textContent = `${read.length} 篇`;
 
     const calcAcc = (arr) => {
-      const valid = arr.filter((r) => Number(r.total) > 0 && r.correct !== "" && r.correct !== null);
+      const valid = arr.filter(hasPracticeScore);
       if (!valid.length) return "--";
       const avg = valid.reduce((s, r) => s + (Number(r.correct) / Number(r.total)) * 100, 0) / valid.length;
       return `${Math.round(avg)}%`;
@@ -2798,7 +2849,7 @@
         const typeLabel = isRecListen ? "听力精听" : "阅读精读";
         const switchLabel = isRecListen ? "转为阅读" : "转为听力";
         const openLabel = isRecListen ? "载入精听" : "载入精读";
-        const pct = r.total > 0 && r.correct !== "" ? Math.round((Number(r.correct) / Number(r.total)) * 100) : null;
+        const pct = hasPracticeScore(r) ? Math.round((Number(r.correct) / Number(r.total)) * 100) : null;
         const synLines = (r.synonyms || "")
           .split("\n")
           .map((s) => s.trim())
@@ -2822,7 +2873,7 @@
                 <span class="field-label" style="margin:0;">${isRecListen ? "精听原文" : "精读文章"}${hasSavedTrans ? " · 已含中文译文" : ""}${hasQuestions ? " · 含题目" : ""}</span>
                 ${isLongExcerpt ? `<button type="button" class="btn btn-ghost btn-sm pr-expand-btn" data-pr-expand="${escapeHtml(r.id)}">展开全文</button>` : ""}
               </div>
-              <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml || escapeHtml(r.excerpt)}</div>
+              <div class="record-excerpt ${isLongExcerpt ? "is-clamped" : ""}" data-pr-id="${escapeHtml(r.id)}">${r.excerptHtml ? highlightHtml(r.excerptHtml) : escapeHtml(r.excerpt)}</div>
             ` : ""}
             ${hasQuestions ? `
               <details class="pr-rec-q-fold"${!hasExcerpt ? " open" : ""}>
@@ -2839,7 +2890,7 @@
               <div class="pr-rec-meta-section">
                 <span class="field-label">答案核对截图（点击放大）</span>
                 <button type="button" class="pr-rec-shot-btn" data-pr-zoom-shot="${escapeHtml(r.id)}" title="点击放大查看答案截图">
-                  <img src="${r.answerShot}" alt="答案核对截图" loading="lazy" />
+                  <img src="${escapeHtml(r.answerShot)}" alt="答案核对截图" loading="lazy" />
                 </button>
               </div>
             ` : ""}
@@ -2877,7 +2928,7 @@
                 <span class="pill-tag ${isRecListen ? "is-listen" : "is-read"}">${typeLabel}</span>
                 <h3 class="pr-rec-title">${escapeHtml(r.source)}</h3>
                 <span class="muted pr-rec-date">${escapeHtml(r.date || "")}${r.minutes ? ` · 限时 ${escapeHtml(r.minutes)} 分钟` : ""}</span>
-                ${r.correct !== "" ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
+                ${hasPracticeScore(r) ? `<span class="record-score-badge">首做 ${escapeHtml(r.correct)} / ${escapeHtml(r.total)}${pct !== null ? ` (${pct}%)` : ""}</span>` : ""}
               </div>
               <div class="pr-rec-actions">
                 ${canLoadInline ? `<button class="btn btn-outline btn-sm" data-pr-open-inline="${escapeHtml(r.id)}">${SF.spark} <span>${openLabel}</span></button>` : ""}
@@ -2891,6 +2942,8 @@
         `;
       })
       .join("");
+    list.insertAdjacentHTML("beforeend", '<div class="empty-state archive-empty hidden">没有匹配的存档</div>');
+    filterArchive();
   }
 
   function resetPracticeForm() {
@@ -2936,6 +2989,7 @@
     return m ? parseInt(m[1], 10) : null;
   }
 
+  const speakingDrafts = new Map();
   function renderSpeakingList() {
     const q = $("spSearch").value.trim().toLowerCase();
     const activeDay = getActiveSequentialDay();
@@ -2995,7 +3049,7 @@
             </div>
           ` : `
             <div class="sp-inline-draft">
-              <textarea class="textarea-input full-width" rows="2" data-sp-inline-input="${escapeHtml(item.id)}" placeholder="直接在这里打字或语音转文字填入你的回答草稿..."></textarea>
+              <textarea class="textarea-input full-width" rows="2" data-sp-inline-input="${escapeHtml(item.id)}" placeholder="直接在这里打字或语音转文字填入你的回答草稿…">${escapeHtml(speakingDrafts.get(item.id))}</textarea>
               <div class="sp-inline-actions">
                 <button class="btn btn-primary btn-sm" data-sp-inline-save="${escapeHtml(item.id)}">保存草稿</button>
                 <button class="btn btn-outline btn-sm" data-sp-inline-ai="${escapeHtml(item.id)}">${SF.copy} <span>保存并复制发 AI 批改</span></button>
@@ -3035,8 +3089,37 @@
   }
 
   // ==================== MODALS & IMPORT/EXPORT ====================
+  const modalStack = [];
   function openModal(id) {
-    $(id).classList.remove("hidden");
+    const modal = $(id);
+    if (!modal || !modal.classList.contains("hidden")) return;
+    const opener = document.activeElement;
+    if (opener && opener !== document.body) opener.blur();
+    modalStack.push({ modal, opener });
+    modal.style.zIndex = String(300 + modalStack.length);
+    modal.classList.remove("hidden");
+    document.body.classList.add("modal-open");
+    modal.tabIndex = -1;
+    modal.focus({ preventScroll: true });
+    const observer = new MutationObserver(() => {
+      if (!modal.classList.contains("hidden")) return;
+      observer.disconnect();
+      stopSpeaking();
+      const idx = modalStack.findIndex((layer) => layer.modal === modal);
+      if (idx < 0) return;
+      modalStack.splice(idx, 1);
+      document.body.classList.toggle("modal-open", modalStack.length > 0);
+      if (idx === modalStack.length && opener?.isConnected && !opener.closest(".hidden")) {
+        opener.focus({ preventScroll: true });
+      }
+    });
+    observer.observe(modal, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  function topModal() {
+    for (let i = modalStack.length - 1; i >= 0; i--) {
+      if (!modalStack[i].modal.classList.contains("hidden")) return modalStack[i].modal;
+    }
   }
 
   function closeAllModals() {
@@ -3045,6 +3128,8 @@
 
   // ==================== EVENT BINDING ====================
   function bindEvents() {
+    document.addEventListener("visibilitychange", () => { if (document.hidden) stopSpeaking(); });
+    window.addEventListener("pagehide", stopSpeaking);
     // Selection highlight listener (Desktop mouseup + iPhone touchend)
     document.addEventListener("mouseup", handleSelectionMouseUp);
     document.addEventListener("touchend", (e) => {
@@ -3119,6 +3204,8 @@
     // Day selector & tasks
     $("daySelect").addEventListener("change", (e) => {
       stopSpeaking();
+      hideHlToolbar();
+      closeMobileInspectorSheet();
       currentDayId = e.target.value;
       fitSelectWidth(e.target);
       clozeMode = false;
@@ -3130,30 +3217,10 @@
       renderCoreWordList();
     });
 
-    function syncDayCompletion(day) {
-      if (!day || !Array.isArray(day.tasks)) return;
-      const allDone = day.tasks.length > 0 && day.tasks.every((t) => t.done);
-      if (allDone) {
-        if (!day.completedAt) day.completedAt = todayStr();
-      } else {
-        delete day.completedAt;
-      }
-    }
-
     const taskDrawerEl = $("dailyTaskDrawer");
     const handleTaskToggle = (tid, forceChecked) => {
       const day = getCurrentDay();
-      const task = day && day.tasks ? day.tasks.find((t) => t.id === tid) : null;
-      if (!task) return;
-      task.done = typeof forceChecked === "boolean" ? forceChecked : !task.done;
-      if (task.done) task.doneAt = todayStr();
-      else {
-        delete task.doneAt;
-        clearStepsForTask(day, task);
-      }
-      syncDayCompletion(day);
-      saveState();
-      renderDailyTasks();
+      if (day) toggleTaskDone(day.id, tid, forceChecked);
     };
 
     if ($("dayCompactPills")) {
@@ -3182,11 +3249,15 @@
         if (!btn) return;
         const day = getCurrentDay();
         day.tasks = day.tasks.filter((t) => t.id !== btn.dataset.delTask);
-        syncDayCompletion(day);
+        syncDayCompletionGlobal(day);
         saveState();
         renderDailyTasks();
       });
     }
+
+    $("coreWordDrawer").addEventListener("toggle", () => {
+      if ($("coreWordDrawer").open) renderCoreWordList();
+    });
 
     // Dismissible passage hint bar
     const hintBar = $("passageHintBar");
@@ -3211,13 +3282,13 @@
       const day = getCurrentDay();
       day.tasks.push({ id: "t-" + Date.now(), tag: "自添", text: val, done: false });
       $("newTaskInput").value = "";
-      syncDayCompletion(day);
+      syncDayCompletionGlobal(day);
       saveState();
       renderDailyTasks();
     };
     $("btnAddTask").addEventListener("click", addTask);
     $("newTaskInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") addTask();
+      if (!e.isComposing && e.key === "Enter") addTask();
     });
 
     // Passage click to inspect core word OR user-marked plain word directly in right sticky panel
@@ -3645,7 +3716,7 @@
         if (inp.dataset.ans) speakText(inp.dataset.ans);
         return;
       }
-      if (e.key === "Enter") {
+      if (!e.isComposing && e.key === "Enter") {
         e.preventDefault();
         const all = Array.from(document.querySelectorAll("#passageContent .cloze-input"));
         const i = all.indexOf(inp);
@@ -3724,7 +3795,9 @@
         if ($("caReviewBox")) $("caReviewBox").classList.add("hidden");
         const firstInp = document.querySelector("#passageContent .cloze-input");
         focusClozeBlank(firstInp, false);
-        if (firstInp) setTimeout(() => firstInp.focus(), 60);
+        if (firstInp) setTimeout(() => {
+          if (firstInp.isConnected && $("tab-daily").classList.contains("active") && !topModal()) firstInp.focus();
+        }, 60);
       }
     });
 
@@ -3841,6 +3914,7 @@
         const prBtn = e.target.closest("[data-occ-practice]");
         if (prBtn) {
           const rec = state.practiceRecords.find((r) => r.id === prBtn.dataset.occPractice);
+          $("prArchiveSearch").value = "";
           if (rec && (rec.type === "listening" || rec.type === "reading")) {
             currentPracticeMode = rec.type;
             syncPracticeModeUI();
@@ -3877,26 +3951,38 @@
     $("btnSaveInspNote").addEventListener("click", () => {
       if (!currentInspectedWord) return;
       state.wordNotes[currentInspectedWord.word.toLowerCase()] = $("inspNoteInput").value.trim();
-      saveState();
+      saveState("notes");
       showToast("记忆笔记已保存");
     });
 
     // Quick add word + 1-click Auto-Lookup
-    async function fillQuickLookup() {
-      const w = $("quickWord").value.trim();
-      if (!w) return showToast("请先输入英文单词");
-      const btn = $("btnQuickLookup");
-      if (btn) { btn.disabled = true; btn.textContent = "查词中…"; }
-      const res = await lookupWordOnline(w);
-      if (btn) { btn.disabled = false; btn.textContent = "自动查词"; }
-      if (!res) return showToast(`未能在线查到「${w}」，可手动填写`);
-      $("quickMeaning").value = `${res.pos ? res.pos + " " : ""}${res.cn || ""}`.trim();
-      if (!$("quickNote").value.trim() && res.noteText) $("quickNote").value = res.noteText;
-      showToast(`已查到「${w}」的释义与同义词`);
+    function bindWordLookup(prefix, buttonId) {
+      const word = $(prefix + "Word"), meaning = $(prefix + "Meaning"), note = $(prefix + "Note");
+      const btn = $(buttonId);
+      let revision = 0;
+      const reset = () => { btn.disabled = false; btn.textContent = "自动查词"; };
+      for (const input of [word, meaning, note]) {
+        input.addEventListener("input", () => { revision++; if (btn.disabled) reset(); });
+      }
+      btn.addEventListener("click", async () => {
+        const term = word.value.trim();
+        if (!term) return showToast("请先输入英文单词");
+        const request = ++revision;
+        btn.disabled = true;
+        btn.textContent = "查词中…";
+        const res = await lookupWordOnline(term).catch(() => null);
+        if (request !== revision) return;
+        reset();
+        if (word.value.trim() !== term) return;
+        if (!res) return showToast(`未能在线查到「${term}」，可手动填写`);
+        meaning.value = `${res.pos ? res.pos + " " : ""}${res.cn || ""}`.trim();
+        if (!note.value.trim() && res.noteText) note.value = res.noteText;
+        showToast(`已查到「${term}」的释义与同义词`);
+      });
     }
-    if ($("btnQuickLookup")) $("btnQuickLookup").addEventListener("click", fillQuickLookup);
+    bindWordLookup("quick", "btnQuickLookup");
     $("quickWord").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); $("btnQuickAddWord").click(); }
+      if (!e.isComposing && e.key === "Enter") { e.preventDefault(); $("btnQuickAddWord").click(); }
     });
 
     $("btnQuickAddWord").addEventListener("click", () => {
@@ -3976,21 +4062,9 @@
     });
 
     // TAB 2: Vocab Book + 1-click Auto-Lookup
-    async function fillVbLookup() {
-      const word = $("vbWord").value.trim();
-      if (!word) return showToast("请先输入英文单词");
-      const btn = $("btnVbLookup");
-      if (btn) { btn.disabled = true; btn.textContent = "查词中…"; }
-      const res = await lookupWordOnline(word);
-      if (btn) { btn.disabled = false; btn.textContent = "自动查词"; }
-      if (!res) return showToast(`未能在线查到「${word}」，可手动填写`);
-      $("vbMeaning").value = `${res.pos ? res.pos + " " : ""}${res.cn || ""}`.trim();
-      if (!$("vbNote").value.trim() && res.noteText) $("vbNote").value = res.noteText;
-      showToast(`已查到「${word}」的释义与同义词`);
-    }
-    if ($("btnVbLookup")) $("btnVbLookup").addEventListener("click", fillVbLookup);
+    bindWordLookup("vb", "btnVbLookup");
     $("vbWord").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { e.preventDefault(); $("btnAddVocab").click(); }
+      if (!e.isComposing && e.key === "Enter") { e.preventDefault(); $("btnAddVocab").click(); }
     });
 
     $("btnAddVocab").addEventListener("click", () => {
@@ -4008,7 +4082,12 @@
       $("vbNote").value = "";
     });
 
-    $("vbSearch").addEventListener("input", renderVocabBook);
+    let searchFrame;
+    $("vbSearch").addEventListener("input", () => {
+      cancelAnimationFrame(searchFrame);
+      searchFrame = requestAnimationFrame(renderVocabBook);
+    });
+    $("prArchiveSearch").addEventListener("input", filterArchive);
     $("vbFilterCat").addEventListener("change", renderVocabBook);
     $("vbFilterStatus").addEventListener("change", renderVocabBook);
 
@@ -4042,6 +4121,7 @@
         enr.textContent = "补全中…";
         enrichVocabById(enr.dataset.vbEnrich, false).finally(() => {
           enr.disabled = false;
+          enr.textContent = "自动补全";
         });
         return;
       }
@@ -4056,6 +4136,7 @@
       const prChip = e.target.closest("[data-occ-practice]");
       if (prChip) {
         const rec = state.practiceRecords.find((r) => r.id === prChip.dataset.occPractice);
+        $("prArchiveSearch").value = "";
         if (rec && (rec.type === "listening" || rec.type === "reading")) {
           currentPracticeMode = rec.type;
           syncPracticeModeUI();
@@ -4074,8 +4155,12 @@
         const item = state.vocabBook.find((v) => v.id === tog.dataset.vbToggle);
         if (item) {
           item.mastered = !item.mastered;
-          saveState();
-          renderVocabBook();
+          saveState("vocab");
+          if ($("vbFilterStatus").value === "all") {
+            tog.closest(".vocab-card").classList.toggle("mastered", item.mastered);
+            tog.textContent = item.mastered ? "标为未掌握" : "✓ 已掌握";
+            updateVocabStats();
+          } else renderVocabBook();
           updateBadges();
         }
         return;
@@ -4090,7 +4175,7 @@
           item.meaning = newMeaning.trim() || item.meaning;
           const newNote = prompt(`修改「${item.word}」的备注/同义词：`, item.note || "");
           if (newNote !== null) item.note = newNote.trim();
-          saveState();
+          saveState("vocab");
           renderVocabBook();
         }
         return;
@@ -4099,7 +4184,7 @@
       const del = e.target.closest("[data-vb-del]");
       if (del) {
         state.vocabBook = state.vocabBook.filter((v) => v.id !== del.dataset.vbDel);
-        saveState();
+        saveState("vocab");
         renderVocabBook();
         renderCoreWordList();
         refreshSavedWordHighlights();
@@ -4158,6 +4243,7 @@
     if ($("prTotal")) $("prTotal").addEventListener("input", updatePrLiveScorePreview);
 
     function switchPracticeWorkspace(mode, forcePrefill = false) {
+      if (mode !== currentPracticeMode) $("prArchiveSearch").value = "";
       const m = mode === "reading" ? "reading" : "listening";
       const changed = currentPracticeMode !== m;
       currentPracticeMode = m;
@@ -4245,13 +4331,15 @@
       if (!file || !/^image\//i.test(file.type || "")) {
         return showToast("请选择或粘贴图片格式的答案截图");
       }
+      const revision = ++shotRevision;
       try {
         const compressed = await compressAnswerScreenshot(file);
+        if (revision !== shotRevision) return;
         setPracticeAnswerShot(compressed);
         if ($("prErrDrawer")) $("prErrDrawer").open = true;
         showToast("已附加答案截图，点缩略图可放大或点「识别图中答案」");
       } catch (e) {
-        showToast("图片读取失败，请重试");
+        if (revision === shotRevision) showToast("图片读取失败，请重试");
       }
     }
 
@@ -4370,6 +4458,12 @@
       const source = $("prSource").value.trim();
       if (!source) return showToast("请填写篇目名称（如：剑10 Test 1 Part 1）");
 
+      const total = Number($("prTotal").value || (currentPracticeMode === "listening" ? 10 : 13));
+      const correct = $("prCorrect").value;
+      if (!Number.isInteger(total) || total < 1 || total > 40 || $("prCorrect").validity.badInput ||
+          (correct !== "" && !hasPracticeScore({ correct, total }))) {
+        return showToast("总题数为 1–40，做对题数应为 0 至总题数之间的整数");
+      }
       const editId = $("prEditId").value;
       let savedTrans = window.IELTSPracticeReader ? window.IELTSPracticeReader.getTranslations() : null;
       let savedQTrans = window.IELTSPracticeReader && window.IELTSPracticeReader.getQuestionTranslations
@@ -4449,7 +4543,7 @@
             ...payload,
             id: prev.id,
             correct: payload.correct !== "" ? payload.correct : prev.correct,
-            total: payload.total || prev.total,
+            total: payload.correct === "" && hasPracticeScore(prev) ? prev.total : payload.total,
             minutes: payload.minutes !== "" ? payload.minutes : prev.minutes,
             synonyms: payload.synonyms || prev.synonyms || "",
             notes: payload.notes || prev.notes || "",
@@ -4473,9 +4567,11 @@
       }
 
       saveState();
+      $("prArchiveSearch").value = "";
       const stepNo = payload.type === "listening" ? "3" : "4";
       const subjectLabel = payload.type === "listening" ? "听力" : "阅读";
       const checkRes = reconcileStepByProgress(stepNo, { notifyOnComplete: true });
+      if (editId || mergedDuplicate) reconcileAllStrictProgress();
       resetPracticeForm();
       renderPracticeRecords();
       updateBadges();
@@ -4690,6 +4786,7 @@
       }
       saveState();
       const spRes = reconcileStepByProgress("6", { notifyOnComplete: true });
+      if (editId) reconcileAllStrictProgress();
       resetSpeakingForm();
       renderSpeakingList();
       updateBadges();
@@ -4713,6 +4810,10 @@
       renderSpeakingList();
     });
 
+    $("speakingList").addEventListener("input", (e) => {
+      const id = e.target.dataset.spInlineInput;
+      if (id) speakingDrafts.set(id, e.target.value);
+    });
     $("spSearch").addEventListener("input", renderSpeakingList);
 
     $("speakingList").addEventListener("click", (e) => {
@@ -4729,8 +4830,13 @@
         const item = state.speakingTopics.find((s) => s.id === id);
         if (!item) return;
         item.draft = val;
+        speakingDrafts.delete(id);
         saveState();
-        renderSpeakingList();
+        const block = ta.closest(".sp-inline-draft");
+        block.className = "sp-answer-block";
+        block.innerHTML = '<div class="field-label">我的口语草稿：</div>';
+        block.append(val);
+        updateBadges();
         const spRes = reconcileStepByProgress("6", { notifyOnComplete: true });
         if (inAi) {
           const msg = `请按雅思口语 6.0–6.5 标准帮我批改并升级这道题：\n【${item.part} · ${item.topic}】\n题目：${item.question}\n我的回答：${item.draft}`;
@@ -4785,7 +4891,7 @@
         $("spPolished").value = item.polished || "";
         $("spKeywords").value = item.keywords || "";
         $("btnCancelSpEdit").classList.remove("hidden");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: scrollBehavior() });
         return;
       }
 
@@ -4794,7 +4900,7 @@
         if (!confirm("确定删除这道口语题吗？")) return;
         state.speakingTopics = state.speakingTopics.filter((s) => s.id !== del.dataset.spDel);
         saveState();
-        reconcileStepByProgress("6", { silent: true });
+        reconcileAllStrictProgress();
         renderSpeakingList();
         updateBadges();
       }
@@ -4820,10 +4926,25 @@
     $("btnConfirmImportDaily").addEventListener("click", () => {
       try {
         const pack = JSON.parse($("importDailyJson").value.trim());
-        if (!pack.id || !pack.label) throw new Error("缺少 id 或 label");
+        if (!pack.id || !pack.label || typeof pack.id !== "string" || Object.prototype.hasOwnProperty.call(Object.prototype, pack.id)) {
+          throw new Error("缺少有效的 id 或 label");
+        }
         const existingIdx = state.days.findIndex((d) => d.id === pack.id);
+        for (const field of ["tasks", "words", "passageParagraphs"]) {
+          if (pack[field] == null) pack[field] = state.days[existingIdx]?.[field] || [];
+          if (!Array.isArray(pack[field])) throw new Error("请检查任务、词表和串文格式");
+        }
         if (existingIdx >= 0) {
-          state.days[existingIdx] = pack;
+          const prior = state.days[existingIdx];
+          const previousTasks = new Map((prior.tasks || []).map((t) => [t.id, t]));
+          pack.tasks = pack.tasks.map((task) => {
+            const old = previousTasks.get(task.id);
+            return old ? { ...task, done: old.done, doneAt: old.doneAt } : task;
+          });
+          const extra = (prior.tasks || []).filter((t) => ["自添", "自定"].includes(t.tag) && !pack.tasks.some((p) => p.id === t.id));
+          pack.tasks.push(...extra);
+          state.days[existingIdx] = { ...prior, ...pack };
+          syncDayCompletionGlobal(state.days[existingIdx]);
         } else {
           state.days.unshift(pack);
         }
@@ -4888,7 +5009,6 @@
     });
 
     // Backup & Restore
-    $("btnBackup").addEventListener("click", () => openModal("modalBackup"));
     $("btnExportAll").addEventListener("click", () => {
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
@@ -4907,7 +5027,7 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (!Array.isArray(parsed.days)) throw new Error("备份文件格式无效");
+          if (!Array.isArray(parsed.days) || !parsed.days.length) throw new Error("备份文件格式无效");
           if (typeof parsed.dark === "boolean") {
             state.dark = parsed.dark;
             document.body.classList.toggle("dark", state.dark);
@@ -4992,13 +5112,12 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) { /* ignore */ }
+    reconcileAllStrictProgress();
     const activeSeqDay = getActiveSequentialDay();
     const curDayObj = state.days.find((d) => d.id === currentDayId);
-    const curDone = curDayObj && Array.isArray(curDayObj.tasks) && curDayObj.tasks.length > 0 && curDayObj.tasks.every((t) => t.done);
-    if (!curDayObj || (curDone && activeSeqDay && activeSeqDay.id !== curDayObj.id)) {
+    if (!curDayObj || (!$("tab-daily").classList.contains("active") && activeSeqDay?.id !== currentDayId)) {
       currentDayId = activeSeqDay ? activeSeqDay.id : (state.days[0]?.id || null);
     }
-    reconcileAllStrictProgress({ silent: true });
     initRenderAll();
     return true;
   }
@@ -5010,12 +5129,19 @@
       if (na !== nb) return na - nb;
       return String(a.date || "").localeCompare(String(b.date || ""));
     });
-    return ordered.find((d) => !d.tasks || !d.tasks.length || d.tasks.some((t) => !t.done)) || ordered[ordered.length - 1] || getCurrentDay();
+    return ordered.find((d) => !isDayCompleted(d)) || ordered[ordered.length - 1] || getCurrentDay();
+  }
+
+  function isDayCompleted(day) {
+    if (!day?.tasks?.length || !day.tasks.every((t) => t.done)) return false;
+    // Preserve stamped completions from older task-only versions until an explicit rollback.
+    if (day.completedAt || !day.words?.length) return true;
+    return STEP_ORDER.every((n) => isStepDone(day, n));
   }
 
   function syncDayCompletionGlobal(day) {
     if (!day || !Array.isArray(day.tasks)) return;
-    const allDone = day.tasks.length > 0 && day.tasks.every((t) => t.done);
+    const allDone = isDayCompleted(day);
     if (allDone) {
       if (!day.completedAt) day.completedAt = todayStr();
     } else {
@@ -5107,7 +5233,7 @@
       nums.add(Number(m[1]));
     }
     if (!nums.size) {
-      if (/全套/.test(text)) {
+      if (/全套|整套/.test(text)) {
         const max = isListen ? 4 : 3;
         for (let i = 1; i <= max; i++) nums.add(i);
       } else {
@@ -5132,20 +5258,12 @@
   function recordMatchesPracticeItem(rec, req, item, type) {
     if (!rec || rec.type !== type) return false;
     // Strict rule: must have a real numeric raw score filled (not an empty-score radar dump)
-    const hasScore = rec.correct !== "" && rec.correct !== null && rec.correct !== undefined && !isNaN(Number(rec.correct));
-    if (!hasScore) return false;
+    if (!hasPracticeScore(rec)) return false;
 
     const src = String(rec.source || "");
-    if (req.book) {
-      const rb = src.match(/剑\s*(\d+)/);
-      if (rb && Number(rb[1]) !== req.book) return false;
-    }
-    if (req.test) {
-      const rt = src.match(/Test\s*(\d+)/i);
-      if (rt && Number(rt[1]) !== req.test) return false;
-    }
-
     const parsed = parseRequiredPracticeParts(src, type);
+    if ((req.book && parsed.book !== req.book) || (req.test && parsed.test !== req.test)) return false;
+    if (!/全套|整套/.test(src) && !(type === "listening" ? /Part\s*[1-4]\b/i : /Passage\s*[1-3]\b/i).test(src)) return false;
     const coveredNums = parsed.items.map((x) => x.num);
     if (!coveredNums.includes(item.num)) return false;
 
@@ -5158,6 +5276,11 @@
       }
     }
     return true;
+  }
+
+  function countWords(text) {
+    const words = String(text || "").match(/[A-Za-z]+(?:['’-][A-Za-z]+)*|\d+(?:[.,]\d+)*%?/g);
+    return words ? words.length : 0;
   }
 
   function evaluateStepProgress(day, stepNum) {
@@ -5197,6 +5320,14 @@
       };
     }
 
+    if (n === "5") {
+      // Older essays had no Day association. Never infer it from a postponed calendar date.
+      const essays = (state.writings || []).filter((w) => w.dayId === day.id);
+      if (!essays.length && !getStepLog(day.id)[n]?.writingId) return null;
+      const hit = essays.find((w) => countWords(w.essay) >= 40);
+      return { done: hit ? 1 : 0, total: 1, unit: "篇", complete: !!hit, writingId: hit?.id };
+    }
+
     if (n === "6") {
       const task = findTaskByTag(day, "口语");
       const text = task ? String(task.text || "") : "";
@@ -5205,8 +5336,8 @@
       const dayPrefix = `sp-d${daySeq}-`;
       const topics = Array.isArray(state.speakingTopics) ? state.speakingTopics : [];
       const dayScoped = topics.filter((s) => s.dayId === day.id || String(s.id || "").startsWith(dayPrefix));
-      const todayMust = topics.filter((s) => s.tag === "今日必练");
-      const targetList = dayScoped.length ? dayScoped : (todayMust.length ? todayMust : topics);
+      const targetList = dayScoped.length ? dayScoped : topics.filter((s) =>
+        !s.dayId && !/^sp-d\d+-/.test(s.id) && s.tag === "今日必练");
       const required = cntMatch ? Number(cntMatch[1]) : Math.max(1, targetList.length);
       const done = targetList.filter((s) => String(s.draft || "").trim().length >= 8).length;
       const capped = Math.min(done, required);
@@ -5248,12 +5379,15 @@
 
     const log = getStepLog(active.id);
     const entry = log[n];
-    const isManual = Boolean(entry && entry.via === "manual");
+    // Task-only legacy checks carry no evidence that they were automatic.
+    const isManual = !entry || entry.via === "manual";
     const wasDone = isStepDone(active, n);
 
     if (prog.complete) {
       if (!wasDone) {
-        setStepDone(n, true, `全部达标 (${prog.done}/${prog.total}${prog.unit})`, { day: active, silent: !notifyOnComplete });
+        setStepDone(n, true, `全部达标 (${prog.done}/${prog.total}${prog.unit})`, {
+          day: active, silent: !notifyOnComplete, writingId: prog.writingId
+        });
         return { progress: prog, justCompleted: true, revoked: false };
       }
       return { progress: prog, justCompleted: false, revoked: false };
@@ -5268,9 +5402,15 @@
   }
 
   function reconcileAllStrictProgress({ day = null, silent = true } = {}) {
+    // Recheck earlier automatic checks too, even after advancing to another Day.
     const active = day || getActiveSequentialDay();
-    if (!active) return;
-    ["3", "4", "6"].forEach((n) => reconcileStepByProgress(n, { day: active, notifyOnComplete: false, silent }));
+    for (const target of day ? [day] : state.days) {
+      const log = getStepLog(target.id);
+      for (const n of ["3", "4", "5", "6", "7"]) {
+        if (!day && !log[n] && target !== active) continue;
+        reconcileStepByProgress(n, { day: target, silent });
+      }
+    }
   }
 
   function recordFlashcardRoundDone(mode) {
@@ -5280,8 +5420,9 @@
     if (!state.fcRounds[active.id]) state.fcRounds[active.id] = {};
     const key = mode === "audio" ? "audio" : "visual";
     state.fcRounds[active.id][key] = true;
-    saveState();
-    return reconcileStepByProgress("7", { day: active, notifyOnComplete: true });
+    const result = reconcileStepByProgress("7", { day: active, notifyOnComplete: true });
+    if (!result.justCompleted) saveState();
+    return result;
   }
 
   function getStepStatus(day) {
@@ -5323,12 +5464,11 @@
     let taskChecked = false;
     if (done) {
       if (!log[n]) log[n] = { at: new Date().toISOString(), via: reason || "auto" };
+      if (opts.writingId) log[n].writingId = opts.writingId;
       if (tag) {
         const group = stepsOfTag(tag);
-        const isLastOfGroup = group[group.length - 1] === n;
-        // Finishing the last step of a subject (e.g. step 2 cloze) back-fills earlier steps and ticks the daily task
-        if (isLastOfGroup) {
-          group.forEach((g) => { if (!log[g]) log[g] = { at: log[n].at, via: "auto-fill" }; });
+        // Reading and cloze are independent. Both must be done to complete the vocabulary task.
+        if (group.every((g) => log[g])) {
           const task = findTaskByTag(day, tag, true);
           if (task) {
             task.done = true;
@@ -5338,6 +5478,7 @@
         }
       }
     } else {
+      delete day.completedAt;
       delete log[n];
       if (state.guideSteps && state.guideSteps[day.id]) delete state.guideSteps[day.id][n];
       if (tag) {
@@ -5351,6 +5492,8 @@
     syncDayCompletionGlobal(day);
     saveState();
     renderDailyTasks();
+    renderDaySelect();
+    updateBadges();
     if (opts.silent) return !wasDone && done;
     if (done && !wasDone) {
       const status = getStepStatus(day);
@@ -5370,7 +5513,10 @@
   function clearStepsForTask(day, task) {
     if (!day || !task || !task.tag) return;
     const log = getStepLog(day.id);
-    stepsOfTag(task.tag).forEach((n) => { delete log[n]; });
+    stepsOfTag(task.tag).forEach((n) => {
+      delete log[n];
+      if (state.guideSteps?.[day.id]) delete state.guideSteps[day.id][n];
+    });
   }
 
   function trackCoreWordSeen(wordKey) {
@@ -5391,20 +5537,26 @@
     }
   }
 
-  function toggleTaskDone(dayId, taskId) {
-    const day = (state.days || []).find((d) => d.id === dayId) || getCurrentDay();
+  function toggleTaskDone(dayId, taskId, checked) {
+    const day = (state.days || []).find((d) => d.id === dayId);
     if (!day || !Array.isArray(day.tasks)) return false;
     const target = day.tasks.find((t) => t.id === taskId);
     if (!target) return false;
-    target.done = !target.done;
-    if (target.done) target.doneAt = todayStr();
+    target.done = typeof checked === "boolean" ? checked : !target.done;
+    if (target.done) {
+      target.doneAt = todayStr();
+      const log = getStepLog(day.id, true);
+      stepsOfTag(target.tag).forEach((n) => { log[n] = { at: new Date().toISOString(), via: "manual" }; });
+    }
     else {
       delete target.doneAt;
       clearStepsForTask(day, target);
     }
     syncDayCompletionGlobal(day);
     saveState();
+    renderDaySelect();
     renderDailyTasks();
+    updateBadges();
     return true;
   }
 
@@ -5415,6 +5567,7 @@
     applyCloudState,
     toast: showToast,
     speak: speakText,
+    scheduleSpeech,
     preloadAudio: preloadWordAudio,
     escapeHtml,
     todayStr,
@@ -5429,6 +5582,14 @@
     autoCheckTaskByTag,
     toggleTaskDone,
     getStepStatus,
+    countWords,
+    hasPracticeScore,
+    isDayCompleted,
+    refreshTasks: renderDailyTasks,
+    refreshPractice: renderPracticeRecords,
+    refreshBadges: updateBadges,
+    refreshVocab: renderVocabBook,
+    updateCountdown,
     setStepDone,
     markStepDone,
     reconcileStepByProgress,
@@ -5440,8 +5601,10 @@
     refresh: initRenderAll,
     goTab,
     scrollToEl: smartScrollToEl,
+    scrollBehavior,
     selectDay,
     openModal,
+    topModal,
     closeAllModals,
     getCurrentDayId: () => currentDayId
   };
@@ -5450,16 +5613,8 @@
   initTabs();
   bindEvents();
   // Always open the first unfinished sequential day so progress is never skipped
-  const orderedBootDays = [...state.days].sort((a, b) => {
-    const na = parseInt(String(a.id || "").replace(/\D+/g, ""), 10) || 0;
-    const nb = parseInt(String(b.id || "").replace(/\D+/g, ""), 10) || 0;
-    if (na !== nb) return na - nb;
-    return String(a.date || "").localeCompare(String(b.date || ""));
-  });
-  const firstPending = orderedBootDays.find((d) => !d.tasks || !d.tasks.length || d.tasks.some((t) => !t.done));
-  if (firstPending) currentDayId = firstPending.id;
-  else if (orderedBootDays.length) currentDayId = orderedBootDays[orderedBootDays.length - 1].id;
-  reconcileAllStrictProgress({ silent: true });
+  reconcileAllStrictProgress();
+  currentDayId = getActiveSequentialDay()?.id || currentDayId;
   initRenderAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitSelectWidth($("daySelect")));
 })();

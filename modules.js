@@ -1,6 +1,6 @@
 /* =========================================================
  * IELTS Sprint · 扩展模块
- * 1) 🏠 冲刺总览 Dashboard   2) ✍️ 写作批改   3) 🔍 全局查词
+ * 1) 冲刺总览 Dashboard   2) 写作批改   3) 全局查词
  * 依赖 app.js 暴露的 window.IELTSApp
  * ========================================================= */
 (function () {
@@ -104,7 +104,6 @@
   const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return fmt(d); };
   const diffDays = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);
   const today = () => App.todayStr();
-  const dayIndex = (date = today()) => diffDays(START, date) + 1;
   const mmdd = (s) => s.slice(5).replace("-", "/");
 
   function rawToBand(correct, total, type) {
@@ -125,7 +124,8 @@
     return f + 1;
   }
 
-  function copyText(text) {
+  function copyText(text, onCopied) {
+    const success = () => { App.toast("已复制，直接粘贴发给 AI 教练"); onCopied?.(); };
     const fallback = () => {
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -133,12 +133,12 @@
       ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand("copy"); App.toast("已复制，直接粘贴发给 AI 教练"); }
+      try { if (document.execCommand("copy")) success(); else App.toast("复制失败，请手动选择复制"); }
       catch (e) { App.toast("复制失败，请手动选择复制"); }
       ta.remove();
     };
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(() => App.toast("已复制，直接粘贴发给 AI 教练"), fallback);
+      navigator.clipboard.writeText(text).then(success, fallback);
     } else fallback();
   }
 
@@ -172,9 +172,7 @@
     });
   }
 
-  function isDayCompleted(day) {
-    return !!(day && Array.isArray(day.tasks) && day.tasks.length > 0 && day.tasks.every((t) => t.done));
-  }
+  const isDayCompleted = App.isDayCompleted;
 
   function getDayCompletedDate(day) {
     if (!isDayCompleted(day)) return null;
@@ -195,7 +193,7 @@
 
     ordered.forEach((d, idx) => {
       const seq = idx + 1;
-      if (isDayCompleted(d)) {
+      if (!activeDay && isDayCompleted(d)) {
         completedCount++;
         const cd = getDayCompletedDate(d);
         if (cd) {
@@ -264,8 +262,8 @@
 
   function estimateBand(type) {
     const recs = S().practiceRecords
-      .filter((r) => r.type === type && r.correct !== "" && r.correct != null && Number(r.total) > 0)
-      .sort((a, b) => (a.date < b.date ? 1 : -1))
+      .filter((r) => r.type === type && App.hasPracticeScore(r))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .slice(0, 3);
     if (!recs.length) return null;
     const avg = recs.reduce((s, r) => s + rawToBand(r.correct, r.total, type), 0) / recs.length;
@@ -273,7 +271,7 @@
   }
 
   function writingAvg() {
-    const ws = S().writings.filter((w) => w.overall).slice(0, 3);
+    const ws = S().writings.filter((w) => w.overall && Number.isFinite(Number(w.overall))).slice(0, 3);
     if (!ws.length) return null;
     return roundBand(ws.reduce((s, w) => s + Number(w.overall), 0) / ws.length);
   }
@@ -306,7 +304,7 @@
     lines.push("【今日精听 / 精读】");
     if (prs.length) {
       prs.forEach((r) => {
-        lines.push(`  - ${r.type === "reading" ? "阅读" : "听力"} ${r.source}：${r.correct || "?"}/${r.total}${r.minutes ? `，用时 ${r.minutes} 分钟` : ""}`);
+        lines.push(`  - ${r.type === "reading" ? "阅读" : "听力"} ${r.source}：${App.hasPracticeScore(r) ? r.correct : "?"}/${r.total}${r.minutes ? `，用时 ${r.minutes} 分钟` : ""}`);
         if (r.notes) lines.push(`    错因：${r.notes.replace(/\n/g, "；")}`);
         if (r.synonyms) lines.push(`    同义替换：${r.synonyms.replace(/\n/g, "；")}`);
       });
@@ -389,6 +387,7 @@
     // 统计
     const vocabTotal = s.vocabBook.length;
     const vocabMastered = s.vocabBook.filter((v) => v.mastered).length;
+    const mastery = vocabTotal ? Math.round(100 * vocabMastered / vocabTotal) : 0;
     const coreWords = s.days.reduce((sum, d) => sum + (d.words ? d.words.length : 0), 0);
     const [wkMon, wkSun] = weekRange(t);
     const wkW = s.writings.filter((w) => w.date >= wkMon && w.date <= wkSun);
@@ -411,19 +410,24 @@
     const skill = (key, label, est, extra) => {
       const base = BASE[key], target = TARGET[key];
       const cur = est != null ? est : base;
-      const p = Math.max(0, Math.min(100, ((cur - 4) / (7 - 4)) * 100));
-      const tp = ((target - 4) / 3) * 100;
+      const low = Math.min(4, Math.floor(cur)), high = Math.max(7, Math.ceil(cur));
+      const position = (value) => (value - low) * 100 / (high - low);
+      const ticks = Array.from({ length: (high - low) * 2 - 1 }, (_, i) =>
+        `<line x1="${position(low + (i + 1) / 2)}%" x2="${position(low + (i + 1) / 2)}%" y1="5" y2="11"/>`).join("");
       const reached = cur >= target;
       return `
-        <div class="skill-card ${reached ? "reached" : ""}">
+        <div class="skill-card ${reached ? "reached" : ""}" data-skill="${key}">
           <div class="skill-top">
             <span class="skill-name">${label}</span>
             <span class="skill-est">${cur.toFixed(1)}<small>${est != null ? "近期模考估分" : "当前基准 Band"}</small></span>
           </div>
-          <div class="skill-bar">
-            <div class="skill-fill" style="width:${p}%"></div>
-            <div class="skill-target" style="left:${tp}%" title="目标 Band ${target.toFixed(1)}"></div>
-          </div>
+          <svg class="skill-bar" width="100%" height="16" role="img" aria-label="当前 ${cur.toFixed(1)}，起点 ${base.toFixed(1)}，目标 ${target.toFixed(1)}">
+            <rect y="5" width="100%" height="6" rx="3" fill="var(--border)"/>
+            <rect y="5" width="${position(cur)}%" height="6" rx="3" fill="currentColor"/>
+            <g stroke="var(--surface)" stroke-width="1">${ticks}</g>
+            <circle cx="${position(base)}%" cy="8" r="2" fill="var(--surface)" stroke="currentColor" stroke-width="1.8"/>
+            <line x1="${position(target)}%" x2="${position(target)}%" y1="2" y2="14" stroke="var(--text)" stroke-width="2" stroke-linecap="round"/>
+          </svg>
           <div class="skill-foot"><span>起点 ${base.toFixed(1)}</span><span>${extra}</span><span>目标 <b>${target.toFixed(1)}</b></span></div>
         </div>`;
     };
@@ -457,7 +461,7 @@
       const comp = a.completedList || [];
       let badgeHtml = "";
       let linkDayId = "";
-      let tipLines = [`${monthNum}月${dayNum}日 (${d})`];
+      const tipLines = [`${monthNum}月${dayNum}日${isToday ? " · 今天" : ""}`];
 
       if (isExam) {
         badgeHtml = `<span class="cal-tag is-exam">考</span>`;
@@ -466,7 +470,7 @@
         const tagTxt = `D${comp[comp.length - 1].seq}·D${prog.activeSeq}`;
         badgeHtml = `<span class="cal-tag is-active">${tagTxt}</span>`;
         linkDayId = prog.activeDay.id;
-        tipLines.push(`今日接续进度：Day ${prog.activeSeq}（不可跳过）`);
+        tipLines.push(`接续 Day ${prog.activeSeq}`);
       } else if (comp.length) {
         const tagTxt = comp.length === 1 ? `D${comp[0].seq}` : `D${comp[0].seq}-${comp[comp.length - 1].seq}`;
         badgeHtml = `<span class="cal-tag is-done">${tagTxt}</span>`;
@@ -474,12 +478,13 @@
       } else if (isToday && !prog.allLoadedDone && prog.activeDay) {
         badgeHtml = `<span class="cal-tag is-active">D${prog.activeSeq}</span>`;
         linkDayId = prog.activeDay.id;
-        tipLines.push(`今日接续进度：Day ${prog.activeSeq}（不可跳过）`);
+        tipLines.push(`接续 Day ${prog.activeSeq}`);
       } else if (isPast && a.score === 0) {
-        tipLines.push("未打卡（进度不跳过，自动顺延）");
+        tipLines.push("未打卡，进度已顺延");
       }
 
       if (a.detail.length) tipLines.push(a.detail.join(" · "));
+      else if (isFuture && !isExam) tipLines.push(`距考试 ${diffDays(d, examDate)} 天`);
 
       const cls = [
         "cal-cell",
@@ -493,11 +498,12 @@
       ].filter(Boolean).join(" ");
 
       calCells += `
-        <div class="${cls}" ${linkDayId ? `data-cal-day="${esc(linkDayId)}"` : ""} title="${esc(tipLines.join("\n"))}">
+        <button type="button" class="${cls}" data-cal-date="${d}" ${isToday ? 'aria-current="date"' : ""}
+          ${linkDayId ? `data-cal-day="${esc(linkDayId)}"` : ""} aria-label="${esc(tipLines.join(" · "))}">
           ${showMonth ? `<span class="cal-month">${monthNum}月</span>` : ""}
           <span class="cal-num">${dayNum}</span>
           ${badgeHtml}
-        </div>`;
+        </button>`;
     }
 
     const heroKicker = t < START
@@ -567,11 +573,14 @@
           </div>
           <div class="cal-weekdays"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
           <div class="cal-grid">${calCells}</div>
-          <p class="muted heat-note">进度按天顺延、不可跳过：若前一天未完成，今天仍从 <b>Day ${prog.activeSeq}</b> 接续；全部勾选后将在当天日历点亮 <b>D${prog.activeSeq}</b> 完成徽章。</p>
+          <div class="heat-note" role="status">
+            <span id="calDetail">${prog.allLoadedDone ? "已完成当前全部计划" : `Day ${prog.activeSeq} 未完成，进度按天顺延`}</span>
+            <button type="button" class="btn btn-sm btn-ghost hidden" id="calOpen">查看计划</button>
+          </div>
         </div>
 
         <div class="card">
-          <h3 class="card-section-title">听力 / 阅读正确率走势</h3>
+          <h3 class="card-section-title">听力 / 阅读首做正确率</h3>
           ${trendChart()}
         </div>
       </div>
@@ -584,7 +593,7 @@
             <div><strong>${vocabTotal}</strong><span>生词本</span></div>
             <div><strong>${vocabMastered}</strong><span>已掌握</span></div>
           </div>
-          <div class="mini-bar"><div style="width:${vocabTotal ? (vocabMastered / vocabTotal) * 100 : 0}%"></div></div>
+          <div class="mastery"><span>掌握率</span><div class="mini-bar"><div style="transform:scaleX(${mastery / 100})"></div></div><b>${vocabTotal ? mastery + "%" : "—"}</b></div>
           <button class="btn btn-sm btn-outline full-width" data-dash="go-vocab">去生词本抽测 →</button>
         </div>
 
@@ -601,7 +610,7 @@
             ? `<div class="booked-box">✓ 已锁定考场<br><b>${esc(et.bookedInfo || "")}</b></div>
                <button class="btn btn-sm btn-ghost full-width" data-dash="unbook">修改场次信息</button>`
             : `<p class="muted">记录正式考试日期与上下午场次，便于倒计时与模考生物钟对齐。</p>
-               <div class="check-status ${examWarn ? "warn" : "ok"}">${et.lastCheck ? `上次确认：${et.lastCheck}（${sinceCheck === 0 ? "今天" : sinceCheck + " 天前"}）` : "尚未填写场次信息"}</div>
+               <div class="check-status ${examWarn ? "warn" : "ok"}">${et.lastCheck ? `上次确认：${esc(et.lastCheck)}（${sinceCheck === 0 ? "今天" : sinceCheck + " 天前"}）` : "尚未填写场次信息"}</div>
                <div class="btn-row">
                  <button class="btn btn-sm btn-primary" data-dash="book">填写考期场次</button>
                  <button class="btn btn-sm btn-outline" data-dash="checked">已确认</button>
@@ -613,9 +622,10 @@
 
   function trendChart() {
     const recs = S().practiceRecords
-      .filter((r) => r.correct !== "" && r.correct != null && Number(r.total) > 0)
-      .map((r) => ({ ...r, acc: Math.min(100, (Number(r.correct) / Number(r.total)) * 100) }))
-      .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
+      .filter((r) => App.hasPracticeScore(r) && ["listening", "reading"].includes(r.type))
+      .map((r) => ({ ...r, acc: Number(r.correct) / Number(r.total) * 100 }))
+      .reverse() // New records are prepended. Keep same-day attempts in chronological order.
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
     if (!recs.length) {
       return `
         <div class="empty-chart apple-ghost-chart">
@@ -630,7 +640,7 @@
             <line x1="20" x2="400" y1="30" y2="30" class="grid-line" stroke-dasharray="3 4"/>
             <line x1="20" x2="400" y1="60" y2="60" class="grid-line" stroke-dasharray="3 4"/>
             <line x1="20" x2="400" y1="90" y2="90" class="grid-line" stroke-dasharray="3 4"/>
-            <path d="M 24 86 C 95 82, 130 48, 205 54 C 275 60, 320 26, 396 22" fill="none" stroke="url(#gwGrad)" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M 24 86 C 95 82, 130 48, 205 54 C 275 60, 320 26, 396 22" fill="none" stroke="url(#gwGrad)" stroke-width="1.9" stroke-linecap="round"/>
             <circle cx="205" cy="54" r="3.5" fill="#0071e3" opacity="0.45"/>
             <circle cx="396" cy="22" r="4" fill="#6366f1" opacity="0.6"/>
           </svg>
@@ -638,7 +648,7 @@
           <span class="muted">在「精听 &amp; 精读记录」录入对题数后，将自动绘制正确率走势并折算 Band 分数</span>
         </div>`;
     }
-    const W = 520, H = 220, pl = 34, pr = 12, pt = 14, pb = 26;
+    const W = 480, H = 220, pl = 34, pr = 23, pt = 14, pb = 26;
     const iw = W - pl - pr, ih = H - pt - pb;
     const x = (i) => pl + (recs.length === 1 ? iw / 2 : (i / (recs.length - 1)) * iw);
     const y = (v) => pt + ih - (v / 100) * ih;
@@ -650,10 +660,22 @@
     [0, 25, 50, 75, 100].forEach((v) => {
       grid += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" class="grid-line"/><text x="${pl - 6}" y="${y(v) + 4}" class="axis-text" text-anchor="end">${v}</text>`;
     });
-    const dots = (pts, cls) => pts.map((p) => `<circle cx="${x(p.i)}" cy="${y(p.r.acc)}" r="4" class="${cls}"><title>${p.r.date} ${p.r.source}\n${p.r.correct}/${p.r.total}（≈ ${rawToBand(p.r.correct, p.r.total, p.r.type)} 分）</title></circle>`).join("");
-    const labels = recs.map((r, i) => (recs.length <= 8 || i % Math.ceil(recs.length / 8) === 0 ? `<text x="${x(i)}" y="${H - 6}" class="axis-text" text-anchor="middle">${mmdd(r.date)}</text>` : "")).join("");
-    const last = (pts) => (pts.length ? pts[pts.length - 1].r : null);
-    const lr = last(L), rr = last(R);
+    const dots = (pts, cls) => pts.map((p) => `<circle cx="${x(p.i)}" cy="${y(p.r.acc)}" r="4" class="${cls}"><title>${esc(p.r.date)} ${esc(p.r.source)}\n${esc(p.r.correct)}/${esc(p.r.total)}（≈ ${rawToBand(p.r.correct, p.r.total, p.r.type)} 分）</title></circle>`).join("");
+    const labels = recs.map((r, i) => (recs.length <= 8 || i % Math.ceil(recs.length / 8) === 0 ? `<text x="${x(i)}" y="${H - 6}" class="axis-text" text-anchor="middle">${esc(mmdd(String(r.date || "")))}</text>` : "")).join("");
+    const summary = (points, label, key) => {
+      const recent = points.slice(-8).map(({ r }) => r);
+      const last = recent[recent.length - 1];
+      const coords = recent.map((r, i) => [recent.length === 1 ? 34 : 3 + 62 * i / (recent.length - 1), 23 - r.acc * 0.2]);
+      const end = coords[coords.length - 1];
+      const spark = end ? `<svg width="68" height="26" viewBox="0 0 68 26" aria-hidden="true">
+        <path d="M3 13H65" stroke="var(--border)" stroke-dasharray="3 3"/>
+        <polyline points="${coords.join(" ")}" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.9"/>
+        <circle cx="${end[0]}" cy="${end[1]}" r="2.6" fill="currentColor"/>
+      </svg>` : "";
+      return `<div class="trend-stat ${key}"><span><i class="lg-${key}"></i>${label}</span>${spark}
+        <strong>${last ? Math.round(last.acc) + "%" : "—"}</strong>
+        <small>${last ? `最近 ${Number(last.correct)}/${Number(last.total)} · 约 ${rawToBand(last.correct, last.total, last.type).toFixed(1)} 分` : "待录入首做成绩"}</small></div>`;
+    };
     return `
       <svg viewBox="0 0 ${W} ${H}" class="trend-svg">
         ${grid}
@@ -665,16 +687,35 @@
         ${labels}
       </svg>
       <div class="trend-legend">
-        <span><i class="lg-l"></i>听力${lr ? ` · 最近 ${lr.correct}/${lr.total} ≈ <b>${rawToBand(lr.correct, lr.total, "listening")}</b>` : ""}</span>
-        <span><i class="lg-r"></i>阅读${rr ? ` · 最近 ${rr.correct}/${rr.total} ≈ <b>${rawToBand(rr.correct, rr.total, "reading")}</b>` : ""}</span>
+        ${summary(L, "听力", "l")}${summary(R, "阅读", "r")}
       </div>
-      <p class="muted">分数按剑桥官方 40 题换算表估算（非 40 题的部分练习按比例折算）。</p>`;
+      <p class="muted">小图显示最近 8 次首做，单篇估分按 40 题等比折算。</p>`;
   }
 
   function bindDashboard() {
-    $("dashboardRoot").addEventListener("click", (e) => {
-      const calCell = e.target.closest("[data-cal-day]");
-      if (calCell) {
+    const root = $("dashboardRoot");
+    const showDate = (cell) => {
+      const selected = root.querySelector(".cal-cell.is-selected");
+      if (selected === cell) return;
+      selected?.classList.remove("is-selected");
+      cell.classList.add("is-selected");
+      $("calDetail").textContent = cell.getAttribute("aria-label");
+      $("calOpen").classList.toggle("hidden", !cell.dataset.calDay);
+      $("calOpen").dataset.calDay = cell.dataset.calDay || "";
+    };
+    for (const event of ["pointerover", "focusin"]) {
+      root.addEventListener(event, (e) => {
+        const cell = e.target.closest("[data-cal-date]");
+        if (cell && e.pointerType !== "touch") showDate(cell);
+      });
+    }
+    root.addEventListener("click", (e) => {
+      const calCell = e.target.closest("[data-cal-date], #calOpen");
+      if (calCell?.dataset.calDate) {
+        showDate(calCell);
+        if (!calCell.dataset.calDay || (matchMedia("(hover: none)").matches && !e.target.closest(".cal-tag"))) return;
+      }
+      if (calCell?.dataset.calDay) {
         App.selectDay(calCell.dataset.calDay);
         App.goTab("daily");
         return;
@@ -746,12 +787,15 @@
         if (e.target === modal || e.target.closest("[data-close]")) modal.classList.add("hidden");
       });
       modal.querySelector("#btnCopyReport").addEventListener("click", () => {
-        copyText($("reportText").value);
-        setTimeout(() => App.markStepDone("8", "已复制今日汇报"), 900);
+        const day = S().days.find((d) => d.id === modal.dataset.reportDay);
+        copyText($("reportText").value, () => {
+          if (day && S().days.includes(day)) App.setStepDone("8", true, "已复制今日汇报", { day });
+        });
       });
     }
+    modal.dataset.reportDay = App.getActiveDayId();
     $("reportText").value = text;
-    modal.classList.remove("hidden");
+    App.openModal(modal.id);
   }
 
   // ==================== 2) 写作批改 ====================
@@ -759,10 +803,7 @@
   let writingTimer = null;
   let writingTimerLeft = 0;
 
-  function countWords(text) {
-    const m = String(text || "").trim().match(/[A-Za-z]+(?:['’-][A-Za-z]+)*|\d+(?:[.,]\d+)*%?/g);
-    return m ? m.length : 0;
-  }
+  const countWords = App.countWords;
 
   const BAND_OPTS = ["", "4.0", "4.5", "5.0", "5.5", "6.0", "6.5", "7.0", "7.5", "8.0"];
   const CRITERIA = [
@@ -894,18 +935,18 @@
         <div class="wr-card-head">
           <span class="pill-tag ${w.task === "Task 1" ? "t1" : "t2"}">${w.task === "Task 1" ? "小作文" : "大作文"}</span>
           <span class="muted">${esc(w.date)}${w.source ? " · " + esc(w.source) : ""} · ${countWords(w.essay)} 词</span>
-          <span class="wr-score ${w.overall ? "" : "pending"}">${w.overall ? w.overall : "待批改"}</span>
+          <span class="wr-score ${w.overall ? "" : "pending"}">${w.overall ? esc(w.overall) : "待批改"}</span>
         </div>
         <p class="wr-prompt">${esc(w.prompt || "（无题目）")}</p>
-        ${w.overall ? `<div class="wr-crit">${CRITERIA.map(([k, a]) => `<span>${a} <b>${w[k] || "—"}</b></span>`).join("")}</div>` : ""}
+        ${w.overall ? `<div class="wr-crit">${CRITERIA.map(([k, a]) => `<span>${a} <b>${esc(w[k] || "—")}</b></span>`).join("")}</div>` : ""}
         <details><summary>展开正文${w.feedback ? " & 批改" : ""}</summary>
           <div class="wr-essay">${esc(w.essay).replace(/\n/g, "<br>")}</div>
           ${w.feedback ? `<div class="wr-feedback"><b>批改意见：</b><br>${esc(w.feedback).replace(/\n/g, "<br>")}</div>` : ""}
         </details>
         <div class="record-actions">
-          <button class="btn btn-sm btn-ghost" data-wr-edit="${w.id}">编辑 / 填分</button>
-          <button class="btn btn-sm btn-ghost" data-wr-copy="${w.id}">${SF_COPY} <span>复制给 AI</span></button>
-          <button class="btn btn-sm btn-danger-ghost" data-wr-del="${w.id}">删除</button>
+          <button class="btn btn-sm btn-ghost" data-wr-edit="${esc(w.id)}">编辑 / 填分</button>
+          <button class="btn btn-sm btn-ghost" data-wr-copy="${esc(w.id)}">${SF_COPY} <span>复制给 AI</span></button>
+          <button class="btn btn-sm btn-danger-ghost" data-wr-del="${esc(w.id)}">删除</button>
         </div>
       </div>`).join("");
   }
@@ -927,16 +968,22 @@
     } catch (e) { /* ignore */ }
     const saveDraft = () => {
       if ($("wrEditId").value) return;
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: $("wrPrompt").value, essay: $("wrEssay").value, task: $("wrTask").value }));
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({ prompt: $("wrPrompt").value, essay: $("wrEssay").value, task: $("wrTask").value }));
+      } catch (e) { App.toast("本地空间不足，请先复制保存草稿"); }
     };
-    ["wrPrompt", "wrEssay"].forEach((id) => $(id).addEventListener("input", saveDraft));
+    ["wrPrompt", "wrEssay", "wrTask"].forEach((id) => $(id).addEventListener("input", saveDraft));
 
     $("btnSaveWriting").addEventListener("click", () => {
       const essay = $("wrEssay").value.trim();
       if (!essay) return App.toast("请先输入作文正文");
       const s = S();
       const id = $("wrEditId").value;
+      const prev = s.writings.find((w) => w.id === id);
+      if (id && !prev) return App.toast("原作文已移除，请先复制保存正文");
+      const dayId = id ? prev.dayId : App.getActiveDayId();
       const payload = {
+        dayId,
         id: id || "wr-" + Date.now(),
         task: $("wrTask").value,
         date: $("wrDate").value || today(),
@@ -952,14 +999,15 @@
         if (i >= 0) s.writings[i] = payload;
       } else s.writings.unshift(payload);
       s.writings.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-      localStorage.removeItem(DRAFT_KEY);
-      App.save();
+      if (!id) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch (e) { /* storage unavailable */ }
+      }
+      const day = s.days.find((d) => d.id === dayId);
+      const result = day && App.reconcileStepByProgress("5", { day, notifyOnComplete: true });
+      if (!result?.justCompleted && !result?.revoked) App.save();
       resetWritingForm();
-      const wordCnt = essay.split(/\s+/).filter(Boolean).length;
-      if (wordCnt >= 40 || essay.length >= 120) {
-        if (!App.markStepDone("5", `已保存作文 (${wordCnt} 词)`)) App.toast(id ? "作文已更新" : "作文已保存");
-      } else {
-        App.toast(id ? "作文草稿已更新（满 40 词后自动打勾第 5 步）" : "作文草稿已保存（满 40 词后自动打勾第 5 步）");
+      if (!result?.justCompleted) {
+        App.toast(countWords(essay) < 40 ? "草稿已保存，满 40 词后达标" : id ? "作文已更新" : "作文已保存");
       }
     });
 
@@ -1001,13 +1049,14 @@
         $("wrScoreBox").open = true;
         updateWordCount();
         if (App && typeof App.scrollToEl === "function") App.scrollToEl($("writingRoot"), 14);
-        else $("writingRoot").scrollIntoView({ behavior: "smooth" });
+        else $("writingRoot").scrollIntoView({ behavior: App.scrollBehavior() });
       } else if (cp) {
         const w = s.writings.find((x) => x.id === cp.dataset.wrCopy);
         if (w) copyText(writingToAiText(w));
       } else if (dl) {
         if (!confirm("确定删除这篇作文？")) return;
         s.writings = s.writings.filter((x) => x.id !== dl.dataset.wrDel);
+        App.reconcileAllStrictProgress();
         App.save();
       }
     });
@@ -1236,13 +1285,14 @@
     const inp = $("globalSearchInput");
     if (typeof prefill === "string") inp.value = prefill;
     renderSearch();
-    setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    setTimeout(() => { if (App.topModal()?.id === "modalSearch") { inp.focus(); inp.select(); } }, 30);
   }
   App.openSearch = openSearch;
 
   function bindSearch() {
     $("btnGlobalSearch").addEventListener("click", () => openSearch());
     $("globalSearchInput").addEventListener("input", () => {
+      ++srLiveQueryId;
       if (srInputRaf) return;
       srInputRaf = requestAnimationFrame(() => {
         srInputRaf = 0;
@@ -1251,31 +1301,19 @@
     });
     document.addEventListener("keydown", (e) => {
       if (document.body.classList.contains("auth-locked")) return;
-      const fcModal = $("modalFlashcard");
-      const fcOpen = fcModal && !fcModal.classList.contains("hidden");
-      const tag = (e.target.tagName || "").toLowerCase();
-      const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
-      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
-        if (fcOpen) return;
+      if (e.defaultPrevented || e.isComposing || document.documentElement.classList.contains("has-saved-session")) return;
+      const modal = App.topModal();
+      if (modal?.id === "modalFlashcard") return;
+      if (e.key === "Escape" && modal) {
+        e.preventDefault();
+        modal.classList.add("hidden");
+        return;
+      }
+      if (isUserTypingInApp() || e.target.isContentEditable || e.altKey || e.repeat) return;
+      if ((e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) ||
+          (e.key === "/" && !e.metaKey && !e.ctrlKey)) {
         e.preventDefault();
         openSearch();
-      } else if (e.key === "Escape") {
-        // Flashcards handles its own layered Escape (menu -> modal); also close topmost overlay first
-        if (fcOpen) return;
-        const lightbox = $("modalImgLightbox");
-        if (lightbox && !lightbox.classList.contains("hidden")) {
-          lightbox.classList.add("hidden");
-          return;
-        }
-        const r = $("modalReport");
-        if (r && !r.classList.contains("hidden")) {
-          r.classList.add("hidden");
-          return;
-        }
-        const openModals = Array.from(document.querySelectorAll(".modal-backdrop:not(.hidden)"));
-        if (openModals.length) {
-          openModals[openModals.length - 1].classList.add("hidden");
-        }
       }
     });
     $("globalSearchResults").addEventListener("click", (e) => {
@@ -1308,23 +1346,13 @@
     devices: [],
     lastCloudUpdatedAt: null,
     applyingCloud: false,
-    pushing: false,
+    busy: false,
+    ready: false,
+    revision: 0,
+    pending: false,
     pushTimer: null,
-    pendingAuth: null,
-    dedupedOnce: false,
-    deduping: false
+    pendingAuth: null
   };
-
-  function hashString36(str) {
-    let h1 = 0x811c9dc5;
-    let h2 = 0xdeadbeef;
-    for (let i = 0; i < str.length; i++) {
-      const c = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ c, 0x01000193);
-      h2 = Math.imul(h2 ^ c, 0x85ebca6b);
-    }
-    return (h1 >>> 0).toString(36).padStart(7, "0") + (h2 >>> 0).toString(36).padStart(7, "0");
-  }
 
   function buildHardwareFingerprint() {
     const ua = navigator.userAgent || "";
@@ -1343,19 +1371,9 @@
     return `${cls}|${w}x${h}@${dpr}|${plat}`;
   }
 
-  function getHardwareDeviceId() {
-    return "dev_hw_" + hashString36(buildHardwareFingerprint());
-  }
-
   let fallbackDeviceId = null;
   function getDeviceId() {
-    // Mobile (iOS Safari vs Home Screen PWA / private tab / ITP eviction) uses a stable hardware ID
-    // so the exact same physical phone never creates multiple online device slots.
-    if (!isCurrentDeviceDesktop()) {
-      const hwId = getHardwareDeviceId();
-      try { localStorage.setItem(DEVICE_ID_KEY, hwId); } catch (e) { /* ignore */ }
-      return hwId;
-    }
+    // Keep existing IDs, including legacy dev_hw_ IDs. New installations get a unique ID.
     try {
       let id = localStorage.getItem(DEVICE_ID_KEY);
       if (id && id.length >= 8) return id;
@@ -1882,6 +1900,7 @@
 
   function syncMyDeviceProfile(forcePush = false) {
     const st = S();
+    if (!cloudState.ready || !isUnlocked()) return;
     if (!st.deviceProfiles || typeof st.deviceProfiles !== "object") st.deviceProfiles = {};
     const myId = getActiveDeviceId();
     const next = buildMyDeviceProfile();
@@ -1894,92 +1913,20 @@
     const changed = !prev || keys.some((k) => prev[k] !== next[k]);
     if (changed || forcePush) {
       st.deviceProfiles[myId] = next;
-      if (isUnlocked()) {
-        App.save();
-        renderOnlineDevices();
-        updateLaunchSplashMeta();
-      }
+      App.save("device");
+      renderOnlineDevices();
+      updateLaunchSplashMeta();
     }
   }
 
-  function isSamePhysicalDeviceRow(devRow, myId, myProf, profiles) {
-    if (!devRow || !devRow.device_id || devRow.device_id === myId) return false;
-    const otherProf = (profiles && profiles[devRow.device_id]) || null;
-    if (otherProf && otherProf.hwKey && myProf.hwKey && otherProf.hwKey === myProf.hwKey) {
-      return true;
+  function uniqueDevices(rows) {
+    const byId = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!row?.device_id) continue;
+      const prev = byId.get(row.device_id);
+      if (!prev || String(row.last_seen || "") > String(prev.last_seen || "")) byId.set(row.device_id, row);
     }
-    const rawName = String(devRow.device_name || "");
-    const otherIsDesktop = otherProf ? !!otherProf.isDesktop : isDesktopDeviceName(rawName);
-    if (!myProf.isDesktop) {
-      if (otherIsDesktop) return false;
-      const myType = String(myProf.deviceType || "").toLowerCase();
-      const otherType = String((otherProf && otherProf.deviceType) || "").toLowerCase();
-      const sameType = otherType
-        ? otherType === myType
-        : Boolean(myType && rawName.toLowerCase().includes(myType));
-      if (!sameType) return false;
-      if (otherProf && otherProf.screen && myProf.screen) {
-        return otherProf.screen === myProf.screen;
-      }
-      return true;
-    }
-    if (otherProf && otherProf.isDesktop) {
-      return Boolean(
-        otherProf.deviceType &&
-        otherProf.deviceType === myProf.deviceType &&
-        otherProf.screen &&
-        otherProf.screen === myProf.screen &&
-        (otherProf.chip || "") === (myProf.chip || "") &&
-        (otherProf.tzLabel || "") === (myProf.tzLabel || "")
-      );
-    }
-    return false;
-  }
-
-  async function cleanupSameDeviceDuplicates({ force = false, silent = false } = {}) {
-    if (cloudState.deduping) return 0;
-    if (!force && cloudState.dedupedOnce) return 0;
-    const sess = getCloudSession();
-    if (!sess || !Array.isArray(cloudState.devices) || cloudState.devices.length <= 1) {
-      cloudState.dedupedOnce = true;
-      return 0;
-    }
-    const myId = sess.deviceId;
-    const myProf = buildMyDeviceProfile();
-    const profiles = (S().deviceProfiles && typeof S().deviceProfiles === "object") ? S().deviceProfiles : {};
-    const dups = cloudState.devices.filter((d) => isSamePhysicalDeviceRow(d, myId, myProf, profiles));
-    cloudState.dedupedOnce = true;
-    if (!dups.length) return 0;
-
-    cloudState.deduping = true;
-    let kicked = 0;
-    try {
-      for (const d of dups) {
-        try {
-          const res = await sbRpc("bandup_kick", {
-            p_device_id: sess.deviceId,
-            p_token: sess.token,
-            p_target_device_id: d.device_id
-          });
-          if (res && res.ok) {
-            kicked++;
-            if (Array.isArray(res.devices)) cloudState.devices = res.devices;
-            if (S().deviceProfiles && S().deviceProfiles[d.device_id]) {
-              delete S().deviceProfiles[d.device_id];
-            }
-          }
-        } catch (e) { /* best-effort */ }
-      }
-      if (kicked > 0) {
-        App.save();
-        renderOnlineDevices();
-        setCloudUiStatus(cloudState.status);
-        if (!silent) App.toast(`已自动合并本机 ${kicked} 条重复登录记录`);
-      }
-    } finally {
-      cloudState.deduping = false;
-    }
-    return kicked;
+    return [...byId.values()];
   }
 
   function deviceIconSvg(name = "", deviceType = "") {
@@ -2014,56 +1961,69 @@
   }
 
   async function sbRpc(fn, body) {
-    const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
-      method: "POST",
-      headers: {
-        apikey: SB_KEY,
-        "Content-Type": "application/json",
-        Accept: "application/json"
-      },
-      body: JSON.stringify(body || {})
-    });
-    const text = await res.text();
-    let data = null;
-    try { data = text ? JSON.parse(text) : null; } catch (e) { /* ignore */ }
-    if (!res.ok) {
-      throw new Error((data && data.message) || `HTTP ${res.status}`);
-    }
-    return data;
-  }
-
-  function getCloudSession() {
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 20000);
     try {
-      const sRaw = sessionStorage.getItem(CLOUD_SESSION_KEY);
-      if (sRaw) {
-        const sObj = JSON.parse(sRaw);
-        if (sObj && sObj.token && sObj.deviceId) return sObj;
+      const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
+        method: "POST",
+        signal: ctrl.signal,
+        headers: {
+          apikey: SB_KEY,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify(body || {})
+      });
+      const text = await res.text();
+      let data = null;
+      try { data = text ? JSON.parse(text) : null; } catch (e) { /* ignore */ }
+      if (!res.ok) {
+        throw new Error((data && data.message) || `HTTP ${res.status}`);
       }
-      const lRaw = localStorage.getItem(CLOUD_SESSION_KEY);
-      if (lRaw) {
-        const lObj = JSON.parse(lRaw);
-        if (lObj && lObj.token && lObj.deviceId && (!lObj.expires || lObj.expires > Date.now())) {
-          return lObj;
-        }
-      }
-    } catch (e) { /* ignore */ }
-    return null;
+      return data;
+    } finally { clearTimeout(timeout); }
   }
 
   const SESSION_TTL_MS = 30 * 86400000;
-
-  // Sliding renewal: every open / successful sync on a remembered device extends it another 30 days
-  function touchCloudSession() {
-    try {
-      const raw = localStorage.getItem(CLOUD_SESSION_KEY);
-      if (!raw) return;
-      const obj = JSON.parse(raw);
-      if (!obj || !obj.token || !obj.deviceId) return;
-      if (obj.expires && obj.expires <= Date.now()) return;
-      obj.expires = Date.now() + SESSION_TTL_MS;
-      localStorage.setItem(CLOUD_SESSION_KEY, JSON.stringify(obj));
-    } catch (e) { /* ignore */ }
+  const PENDING_KEY = "bandup_pending_sync_v1";
+  function getCloudSession() {
+    for (const store of [sessionStorage, localStorage]) {
+      try {
+        const session = JSON.parse(store.getItem(CLOUD_SESSION_KEY));
+        if (session?.token && session.deviceId && session.expires > Date.now()) return session;
+        store.removeItem(CLOUD_SESSION_KEY);
+      } catch (e) { /* fall through to the other store */ }
+    }
+    return null;
   }
+
+  function touchCloudSession(sess) {
+    for (const store of [sessionStorage, localStorage]) {
+      try {
+        const saved = JSON.parse(store.getItem(CLOUD_SESSION_KEY));
+        if (saved?.token !== sess.token || saved.deviceId !== sess.deviceId || saved.expires <= Date.now()) continue;
+        saved.expires = Date.now() + SESSION_TTL_MS;
+        store.setItem(CLOUD_SESSION_KEY, JSON.stringify(saved));
+      } catch (e) { /* storage unavailable */ }
+    }
+  }
+
+  function markPending(pending) {
+    cloudState.pending = pending;
+    try {
+      if (pending) localStorage.setItem(PENDING_KEY, JSON.stringify({ base: cloudState.lastCloudUpdatedAt }));
+      else localStorage.removeItem(PENDING_KEY);
+    } catch (e) { /* in-memory protection still applies */ }
+  }
+
+  function restorePending() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(PENDING_KEY));
+      cloudState.pending = !!saved;
+      cloudState.lastCloudUpdatedAt = saved?.base || null;
+    } catch (e) { /* no previous upload */ }
+  }
+  restorePending();
 
   function saveCloudSession(token, deviceId, remember) {
     const payload = { token, deviceId, expires: Date.now() + SESSION_TTL_MS };
@@ -2106,9 +2066,10 @@
     [dotTop, dotModal].forEach((dot) => {
       if (!dot) return;
       dot.classList.remove("is-synced", "is-syncing", "is-offline");
+      dot.title = subText || dot.title;
       if (status === "synced") dot.classList.add("is-synced");
       else if (status === "syncing") dot.classList.add("is-syncing");
-      else if (status === "offline") dot.classList.add("is-offline");
+      else if (status === "offline" || status === "pending") dot.classList.add("is-offline");
     });
 
     const titleEl = $("cloudStatusTitle");
@@ -2116,13 +2077,18 @@
     if (titleEl) {
       titleEl.textContent =
         status === "syncing"
-          ? "正在与云端同步..."
+          ? "正在与云端同步…"
           : status === "offline"
           ? "云端暂未连上（本地仍已保存）"
-          : "云端实时同步中";
+          : status === "pending" ? "等待同步"
+          : status === "synced" ? "已与云端同步" : "尚未同步";
     }
     if (subEl && subText) subEl.textContent = subText;
 
+    if (titleEl && $("btnBackup")) {
+      $("btnBackup").title = titleEl.textContent;
+      $("btnBackup").setAttribute("aria-label", "云端 · " + titleEl.textContent);
+    }
     const count = cloudState.devices.length;
     const badge = $("cloudDeviceBadge");
     if (badge) {
@@ -2164,8 +2130,8 @@
     const roleHint = $("cloudDeviceRoleHint");
     if (roleHint) {
       roleHint.textContent = myIsMaster
-        ? "当前为电脑主控端：可管理全部在线设备；同一台手机在网页与主屏幕已自动合并为 1 个名额（最多 4 台在线）。"
-        : "同一台手机在 Safari 与主屏幕 Web App 已自动合并为 1 个名额，可移除其他移动端会话；电脑主控端需在电脑端管理。";
+        ? "电脑主控端可管理全部会话，最多 4 台设备在线。"
+        : "可移除其他移动端会话。独立存储的 Safari 与主屏幕可能分开计数。";
     }
 
     if (!devs.length) {
@@ -2249,114 +2215,118 @@
     clearTimeout(cloudState.pushTimer);
     cloudState.pushTimer = null;
     cloudState.devices = [];
-    cloudState.dedupedOnce = false;
+    cloudState.ready = false;
     clearCloudSession();
     setCloudUiStatus("offline", "当前设备登录状态已失效");
-    App.closeAllModals();
     lockGate();
     App.toast(msg || "此设备已被移出在线列表，请重新登录");
   }
 
-  async function cloudPull({ silent = true, forceApply = false } = {}) {
+  function queueUpload() {
+    clearTimeout(cloudState.pushTimer);
+    cloudState.pushTimer = setTimeout(() => {
+      cloudState.pushTimer = null;
+      syncCloud();
+    }, 1200);
+  }
+
+  function cloudPull({ silent = true, forceApply = false } = {}) {
+    return syncCloud({ action: forceApply ? "download" : "auto", notify: !silent });
+  }
+
+  // Serialize snapshots. A local edit or a session change invalidates an in-flight download.
+  async function syncCloud({ action = "auto", notify = false, initial = null } = {}) {
     const sess = getCloudSession();
-    if (!sess) return false;
-    setCloudUiStatus("syncing");
-    try {
-      const res = await sbRpc("bandup_pull", {
-        p_device_id: sess.deviceId,
-        p_token: sess.token
-      });
-      if (!res || !res.ok) {
-        if (res && res.error === "SESSION_EXPIRED") {
-          handleSessionKicked();
-          return false;
-        }
-        setCloudUiStatus("offline", "云端返回异常，稍后自动重试");
-        return false;
+    if (!sess) {
+      if (!document.body.classList.contains("auth-locked")) handleSessionKicked("登录已过期，请重新登录");
+      return false;
+    }
+    if (cloudState.busy) {
+      if (notify) App.toast("正在同步，请稍后再试");
+      return false;
+    }
+    const revision = cloudState.revision;
+    const sameSession = () => getCloudSession()?.token === sess.token;
+    const auth = { p_device_id: sess.deviceId, p_token: sess.token };
+    const validate = (res) => {
+      if (!sameSession()) return false;
+      if (!res?.ok) {
+        if (res?.error === "SESSION_EXPIRED") { handleSessionKicked(); return false; }
+        throw new Error("sync failed");
       }
-      cloudState.devices = Array.isArray(res.devices) ? res.devices : [];
-      renderOnlineDevices();
-
-      const hasCloudData = isMeaningfulCloudState(res.state);
-      const isNewer = res.updated_at && res.updated_at !== cloudState.lastCloudUpdatedAt;
-      const busyEditing = !forceApply && (cloudState.pushing || cloudState.pushTimer || isUserTypingInApp());
-
-      if (hasCloudData && (forceApply || isNewer) && !busyEditing) {
+      touchCloudSession(sess);
+      if (Array.isArray(res.devices)) {
+        cloudState.devices = uniqueDevices(res.devices);
+        renderOnlineDevices();
+      }
+      return true;
+    };
+    const pending = (message) => {
+      setCloudUiStatus("pending", message);
+      if (notify) App.toast(message);
+      return false;
+    };
+    cloudState.busy = true;
+    clearTimeout(cloudState.pushTimer);
+    cloudState.pushTimer = null;
+    setCloudUiStatus("syncing", "正在核对云端进度…");
+    try {
+      const remote = initial || await sbRpc("bandup_pull", auth);
+      if (!validate(remote)) return false;
+      if (revision !== cloudState.revision) return pending("有新的本地改动，稍后同步");
+      const hasData = isMeaningfulCloudState(remote.state);
+      if (!hasData && remote.state && Object.keys(remote.state).length) {
+        return pending("云端数据不完整，已暂停同步");
+      }
+      const version = remote.updated_at || null;
+      const changed = hasData && (!version || version !== cloudState.lastCloudUpdatedAt);
+      const upload = action === "upload" || (action === "auto" && (cloudState.pending || !hasData));
+      if (upload) {
+        // The existing RPC writes the entire snapshot. Never silently overwrite a different version.
+        if (changed && (action !== "upload" || !confirm("云端也有更新。确定用本机进度覆盖云端吗？"))) {
+          return pending("云端也有更新，请先导出备份，再选择上传或拉取");
+        }
+        setCloudUiStatus("syncing", "正在上传本机进度…");
+        const { dark, ...payload } = App.state;
+        const saved = await sbRpc("bandup_push", { ...auth, p_state: payload });
+        if (!validate(saved)) return false;
+        cloudState.lastCloudUpdatedAt = saved.updated_at || null;
+        if (revision !== cloudState.revision) {
+          markPending(true);
+          return pending("有新的本地改动，稍后继续上传");
+        }
+      } else if (action === "download" || changed) {
+        if (!hasData) return pending("云端暂无可拉取的进度");
+        if (cloudState.pending && !confirm("本机有未上传的进度。确定用云端进度覆盖本机吗？")) {
+          return pending("已保留本地改动");
+        }
+        if (action === "auto" && (isUserTypingInApp() || App.topModal()?.id === "modalFlashcard" ||
+            document.querySelector("#passageContent .cloze-input"))) {
+          return pending("云端有更新，练习结束后自动同步");
+        }
         cloudState.applyingCloud = true;
         try {
-          App.applyCloudState(res.state);
+          App.applyCloudState(remote.state);
           renderAll(true);
         } finally {
           cloudState.applyingCloud = false;
         }
-        cloudState.lastCloudUpdatedAt = res.updated_at || null;
-      } else if (!hasCloudData) {
-        // Cloud has not been initialized yet; seed it with local state
-        cloudPush(true);
-        return true;
+        cloudState.lastCloudUpdatedAt = version;
       }
-
-      touchCloudSession();
+      markPending(false);
+      cloudState.ready = true;
       setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
-      if (!silent) App.toast("已从云端拉取最新学习进度");
-      if (!cloudState.dedupedOnce) {
-        cleanupSameDeviceDuplicates({ force: false, silent: false });
-      }
+      if (notify) App.toast(upload ? "已上传当前进度" : "已同步云端进度");
       return true;
     } catch (e) {
-      setCloudUiStatus("offline", "网络波动，待恢复后自动同步");
-      if (!silent) App.toast("拉取失败，请检查网络连接");
-      return false;
-    }
-  }
-
-  async function cloudPush(immediate = false, { notify = false } = {}) {
-    const sess = getCloudSession();
-    if (!sess || cloudState.applyingCloud) return false;
-
-    if (!immediate) {
-      clearTimeout(cloudState.pushTimer);
-      cloudState.pushTimer = setTimeout(() => {
-        cloudState.pushTimer = null;
-        cloudPush(true);
-      }, 1200);
-      return true;
-    }
-
-    clearTimeout(cloudState.pushTimer);
-    cloudState.pushTimer = null;
-    cloudState.pushing = true;
-    setCloudUiStatus("syncing", "正在上传最新改动...");
-    try {
-      const payload = structuredClone(App.state);
-      delete payload.dark; // Keep light/dark theme per device
-      const res = await sbRpc("bandup_push", {
-        p_device_id: sess.deviceId,
-        p_token: sess.token,
-        p_state: payload
-      });
-      if (!res || !res.ok) {
-        if (res && res.error === "SESSION_EXPIRED") {
-          handleSessionKicked();
-          return false;
-        }
-        setCloudUiStatus("offline", "上传未成功，稍后自动重试");
-        return false;
+      if (sameSession()) {
+        setCloudUiStatus("offline", "已保留本地进度，联网后重试");
+        if (notify) App.toast("同步失败，已保留本地进度");
       }
-      cloudState.lastCloudUpdatedAt = res.updated_at || cloudState.lastCloudUpdatedAt;
-      if (Array.isArray(res.devices)) {
-        cloudState.devices = res.devices;
-        renderOnlineDevices();
-      }
-      setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
-      if (notify) App.toast("已上传当前进度到云端");
-      return true;
-    } catch (e) {
-      setCloudUiStatus("offline", "离线模式：已保存本地，连网后请点上传");
-      if (notify) App.toast("上传失败，请检查网络");
       return false;
     } finally {
-      cloudState.pushing = false;
+      cloudState.busy = false;
+      if (sameSession() && revision !== cloudState.revision) queueUpload();
     }
   }
 
@@ -2369,6 +2339,7 @@
         p_token: sess.token,
         p_target_device_id: targetDeviceId
       });
+      if (getCloudSession()?.token !== sess.token) return;
       if (!res || !res.ok) {
         if (res && res.error === "SESSION_EXPIRED") {
           handleSessionKicked();
@@ -2377,13 +2348,13 @@
         App.toast("移除失败，请重试");
         return;
       }
-      cloudState.devices = Array.isArray(res.devices) ? res.devices : [];
+      cloudState.devices = uniqueDevices(res.devices);
       if (S().deviceProfiles && S().deviceProfiles[targetDeviceId]) {
         delete S().deviceProfiles[targetDeviceId];
         App.save();
       }
       renderOnlineDevices();
-      setCloudUiStatus("synced", `已同步 · ${fmtClockNow()}`);
+      setCloudUiStatus(cloudState.status);
       App.toast("已将该设备移出在线列表");
     } catch (e) {
       App.toast("网络异常，移除设备失败");
@@ -2396,7 +2367,7 @@
     cloudState.pushTimer = null;
     clearCloudSession();
     cloudState.devices = [];
-    cloudState.dedupedOnce = false;
+    cloudState.ready = false;
     setCloudUiStatus("idle");
     if (!sess) return;
     try {
@@ -2484,8 +2455,8 @@
     return !!getCloudSession();
   }
 
-  const AUTH_CTA_HTML = `<span class="auth-cta-lbl">进入学习空间</span><svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>`;
-  const AUTH_CHECK_SVG = `<svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+  const AUTH_CTA_HTML = `<span class="auth-cta-lbl">进入学习空间</span><svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>`;
+  const AUTH_CHECK_SVG = `<svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
   let authStageTimer = 0;
 
   // Multi-stage entry feedback: idle -> verifying -> syncing -> ready (or error)
@@ -2646,7 +2617,7 @@
           ? `今日 ${total} 项任务已全部完成 · 可复盘或刷闪卡`
           : `今日已完成 ${done} / ${total} 项 · 准备就绪，随时开始`;
       }
-      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (fillEl) fillEl.style.transform = `scaleX(${pct / 100})`;
       if (sigEl) {
         const label = detectBaseDeviceLabel();
         const net = getDeviceNetworkSync();
@@ -2687,6 +2658,8 @@
     if (!gate) return;
     dismissLaunchSplash(true);
     clearCloudSession();
+    App.stopSpeak();
+    App.closeAllModals();
     cloudState.pendingAuth = null;
     if ($("authPass")) $("authPass").value = "";
     if ($("authError")) $("authError").classList.add("hidden");
@@ -2707,7 +2680,7 @@
     const box = $("authMaxDevicesBox");
     const list = $("authMaxDevicesList");
     if (!box || !list) return;
-    const arr = Array.isArray(devices) ? devices : [];
+    const arr = uniqueDevices(devices);
     list.innerHTML = arr
       .map(
         (d) => `
@@ -2754,7 +2727,7 @@
       splash.addEventListener("click", async (e) => {
         if (e.target.closest("#btnLaunchLock")) {
           e.stopPropagation();
-          await cloudLogout();
+          cloudLogout();
           lockGate();
           return;
         }
@@ -2794,8 +2767,9 @@
       });
     }
 
-    if (isUnlocked()) {
-      touchCloudSession();
+    const savedSession = getCloudSession();
+    if (savedSession) {
+      touchCloudSession(savedSession);
       unlockGate(true);
       updateLaunchSplashMeta();
       Promise.all([detectDeviceSpecsAsync(), detectDeviceRegionAsync()]).then(() => {
@@ -2817,7 +2791,10 @@
       setTimeout(() => { if ($("authUser")) $("authUser").focus(); }, 50);
     }
 
+    let loggingIn = false;
     async function performCloudLogin({ hash, remember, kickOldest = false }) {
+      if (loggingIn) return;
+      loggingIn = true;
       const card = gate.querySelector(".auth-card");
       const errEl = $("authError");
       const maxBox = $("authMaxDevicesBox");
@@ -2850,46 +2827,35 @@
           cloudState.pendingAuth = null;
           if (maxBox) maxBox.classList.add("hidden");
           saveCloudSession(res.token, deviceId, remember);
-          cloudState.devices = Array.isArray(res.devices) ? res.devices : [];
+          if (getCloudSession()?.token !== res.token) {
+            loggingIn = false;
+            setAuthStage("error");
+            errEl.textContent = "无法保存登录状态，请检查浏览器存储设置";
+            errEl.classList.remove("hidden");
+            return;
+          }
+          cloudState.devices = uniqueDevices(res.devices);
           setAuthStage("syncing");
 
           // Paint the syncing stage first, then do the heavy merge while the cover is still opaque
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            try {
-              renderOnlineDevices();
-              if (isMeaningfulCloudState(res.state)) {
-                cloudState.applyingCloud = true;
-                try {
-                  App.applyCloudState(res.state);
-                  renderAll(true);
-                } finally {
-                  cloudState.applyingCloud = false;
-                }
-                cloudState.lastCloudUpdatedAt = res.updated_at || null;
-                setCloudUiStatus("synced", `已从云端同步 · ${fmtClockNow()}`);
-              } else {
-                cloudPush(true);
-              }
-            } catch (err) {
-              console.warn("[BandUp] apply cloud state failed", err);
-            }
+          requestAnimationFrame(() => requestAnimationFrame(async () => {
+            if (getCloudSession()?.token !== res.token) { loggingIn = false; return; }
+            renderOnlineDevices();
+            const synced = await syncCloud({ initial: res });
+            if (getCloudSession()?.token !== res.token) { loggingIn = false; return; }
             setAuthStage("ready");
             setTimeout(() => {
+              loggingIn = false;
+              if (getCloudSession()?.token !== res.token) return;
               unlockGate(false);
-              syncMyDeviceProfile();
-              cleanupSameDeviceDuplicates({ force: true, silent: true }).then((merged) => {
-                const tail = merged > 0 ? ` · 已自动合并 ${merged} 条旧记录` : "";
-                App.toast(
-                  kickOldest
-                    ? `Welcome back, Kai · 已替换最早设备 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
-                    : `Welcome back, Kai · 云端已同步 (${cloudState.devices.length}/${MAX_ONLINE_DEVICES})${tail}`
-                );
-              });
+              if (synced) syncMyDeviceProfile();
+              App.toast(synced ? `已登录 · 在线 ${cloudState.devices.length}/${MAX_ONLINE_DEVICES}` : "已登录，请查看云端同步状态");
             }, 320);
           }));
           return;
         }
 
+        loggingIn = false;
         setAuthStage("error");
 
         if (res && res.error === "MAX_DEVICES") {
@@ -2905,6 +2871,7 @@
         $("authPass").value = "";
         $("authPass").focus();
       } catch (err) {
+        loggingIn = false;
         setAuthStage("error");
         errEl.textContent = "无法连接云端，请检查网络后重试";
         errEl.classList.remove("hidden");
@@ -2966,9 +2933,9 @@
     const btnLock = $("btnLockApp");
     if (btnLock) {
       btnLock.addEventListener("click", async () => {
-        await cloudLogout();
+        cloudLogout();
         lockGate();
-        App.toast("BandUp 已锁定并释放设备名额");
+        App.toast("BandUp 已锁定");
       });
     }
 
@@ -2976,6 +2943,7 @@
     const btnBackup = $("btnBackup");
     if (btnBackup) {
       btnBackup.addEventListener("click", () => {
+        App.openModal("modalBackup");
         renderOnlineDevices();
         setCloudUiStatus(cloudState.status);
         Promise.all([detectDeviceSpecsAsync(), detectDeviceRegionAsync(false)]).then(() => {
@@ -2991,7 +2959,7 @@
     }
     const btnPush = $("btnCloudPush");
     if (btnPush) {
-      btnPush.addEventListener("click", () => cloudPush(true, { notify: true }));
+      btnPush.addEventListener("click", () => syncCloud({ action: "upload", notify: true }));
     }
     const btnRefresh = $("btnRefreshDevices");
     if (btnRefresh) {
@@ -3032,7 +3000,7 @@
             else localStorage.removeItem(DEVICE_LABEL_KEY);
           } catch (err) { /* ignore */ }
           syncMyDeviceProfile(true);
-          App.toast("设备名称已更新并同步至云端");
+          App.toast("已更新本机名称");
           return;
         }
         const btn = e.target.closest("[data-kick-device]");
@@ -3044,17 +3012,14 @@
       });
     }
 
-    // Auto-pull when returning to the tab & periodic background sync (45s)
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && isUnlocked()) {
-        cloudPull({ silent: true });
-      }
-    });
-    setInterval(() => {
-      if (document.visibilityState === "visible" && isUnlocked()) {
-        cloudPull({ silent: true });
-      }
-    }, 45000);
+    const resumeSync = () => {
+      if (document.hidden || document.body.classList.contains("auth-locked")) return;
+      if (!isUnlocked()) return handleSessionKicked("登录已过期，请重新登录");
+      cloudPull().then((ok) => { if (ok) syncMyDeviceProfile(); });
+    };
+    document.addEventListener("visibilitychange", resumeSync);
+    window.addEventListener("online", resumeSync);
+    setInterval(resumeSync, 45000);
 
     // Global Card Cursor Spotlight inside Workbench (Linear / Vercel style hover feedback)
     let spotRaf = 0;
@@ -4134,7 +4099,7 @@
       if ((el.getAttribute(wordAttr) || "").toLowerCase() === low) {
         container.querySelectorAll(".az-tok.active").forEach((x) => x.classList.remove("active"));
         el.classList.add("active");
-        try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+        try { el.scrollIntoView({ behavior: App.scrollBehavior(), block: "center" }); } catch (e) { /* ignore */ }
         const sentEl = el.closest(".pr-sent");
         return {
           sentenceEn: sentEl ? (sentEl.dataset.sentEn || sentEl.textContent || "") : "",
@@ -4253,10 +4218,10 @@
       const azPView = $("azArticleView");
       if (activeTok && azQView && azQView.contains(activeTok) && azViewMode === "passage") {
         azViewMode = setDualViewMode("az", "both", azParagraphs.length > 0, azQuestionParas.length > 0);
-        try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+        try { activeTok.scrollIntoView({ behavior: App.scrollBehavior(), block: "center" }); } catch (e) { /* ignore */ }
       } else if (activeTok && azPView && azPView.contains(activeTok) && azViewMode === "questions") {
         azViewMode = setDualViewMode("az", "both", azParagraphs.length > 0, azQuestionParas.length > 0);
-        try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+        try { activeTok.scrollIntoView({ behavior: App.scrollBehavior(), block: "center" }); } catch (e) { /* ignore */ }
       }
     }
     azSelectedContext = ctx;
@@ -4392,16 +4357,6 @@
   }
 
   function bindAnalyzer() {
-    const btnOpen = $("btnOpenAnalyzer");
-    if (btnOpen) {
-      btnOpen.addEventListener("click", () => {
-        const src = ($("prSource") && $("prSource").value.trim()) || "";
-        const exc = ($("prExcerpt") && $("prExcerpt").value.trim()) || "";
-        const qTxt = ($("prQuestions") && $("prQuestions").value.trim()) || "";
-        const curType = ($("prType") && $("prType").value) || "";
-        openPassageAnalyzer(src, exc, curType, null, qTxt);
-      });
-    }
     const btnTop = $("btnTopAnalyzer");
     if (btnTop) {
       btnTop.addEventListener("click", () => openPassageAnalyzer("", "", "", null, ""));
@@ -4574,11 +4529,11 @@
         ? s.practiceRecords.find((r) => r.id === azSourceRecordId)
         : null;
       if (!existing && rawKey.length >= 40) {
-        existing = s.practiceRecords.find((r) => normStr(r.excerpt).slice(0, 260) === rawKey);
+        existing = s.practiceRecords.find((r) => r.type === type && normStr(r.excerpt).slice(0, 260) === rawKey);
       }
       if (!existing) {
         existing = s.practiceRecords.find(
-          (r) => normStr(r.source) === titleKey && (r.type === type || r.date === today())
+          (r) => normStr(r.source) === titleKey && r.type === type
         );
       }
 
@@ -4636,7 +4591,9 @@
       const stepNo = isListen ? "3" : "4";
       const destLabel = isListen ? "听力工作台" : "阅读工作台";
       const resCheck = App.reconcileStepByProgress ? App.reconcileStepByProgress(stepNo, { notifyOnComplete: true }) : null;
-      App.refresh();
+      if (updatedExisting) App.reconcileAllStrictProgress();
+      App.refreshPractice();
+      App.refreshBadges();
       if (!(resCheck && resCheck.justCompleted)) {
         const progHint = resCheck && resCheck.progress && !resCheck.progress.complete
           ? `（请回${destLabel}填首做成绩并完成全部 ${resCheck.progress.total} 篇后才打勾）`
@@ -4951,10 +4908,10 @@
         const activeTok = (articleWrap || articleView).querySelector(".az-tok.active");
         if (activeTok && questionsView && questionsView.contains(activeTok) && prViewMode === "passage") {
           prViewMode = setDualViewMode("pr", "both", prParagraphs.length > 0, prQuestionParas.length > 0);
-          try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+          try { activeTok.scrollIntoView({ behavior: App.scrollBehavior(), block: "center" }); } catch (e) { /* ignore */ }
         } else if (activeTok && articleView.contains(activeTok) && prViewMode === "questions") {
           prViewMode = setDualViewMode("pr", "both", prParagraphs.length > 0, prQuestionParas.length > 0);
-          try { activeTok.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { /* ignore */ }
+          try { activeTok.scrollIntoView({ behavior: App.scrollBehavior(), block: "center" }); } catch (e) { /* ignore */ }
         }
       }
       prSelectedContext = ctx;
@@ -5310,7 +5267,7 @@
     }
 
     document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
+      if (e.defaultPrevented || e.isComposing || e.key !== "Escape") return;
       if (!readerStage || !readerStage.classList.contains("is-focus")) return;
       if (document.querySelector(".modal-backdrop:not(.hidden)")) return;
       setPracticeFocus(false);
@@ -5360,6 +5317,7 @@
         }
         const btn = $("btnPrTranslate");
         const lbl = $("btnPrTranslateLbl");
+        const passage = prParagraphs, questions = prQuestionParas;
         if (btn) btn.disabled = true;
         if (lbl) lbl.textContent = "翻译中…";
         try {
@@ -5367,6 +5325,7 @@
             needP ? translateParagraphsBatch(prParagraphs) : Promise.resolve(prTranslations),
             needQ ? translateParagraphsBatch(prQuestionParas) : Promise.resolve(prQuestionTrans)
           ]);
+          if (passage !== prParagraphs || questions !== prQuestionParas) return;
           const hasAny = (Array.isArray(resP) && resP.some(Boolean)) || (Array.isArray(resQ) && resQ.some(Boolean));
           if (!hasAny) {
             App.toast("暂时无法连接翻译服务，请检查网络后重试");
@@ -5499,7 +5458,7 @@
   let routeDetailOpen = false;
   let routePick = null;
   let runRouteStep = null;
-  const SF_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+  const SF_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
   const SF_CIRCLE_CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polyline points="8.5 12.2 11 14.6 15.6 9.6"></polyline></svg>`;
 
   function writingPlanToday() {
@@ -5585,7 +5544,7 @@
       </div>`;
 
     const dash = $("routeCardMount");
-    if (dash) {
+    if (dash && isTabVisible("dashboard")) {
       dash.innerHTML = `
         <div class="card route-card">
           <div class="route-head">
@@ -5605,7 +5564,7 @@
 
     const strip = $("dailyRouteStrip");
     const detail = $("dailyRouteDetail");
-    if (strip) {
+    if (strip && isTabVisible("daily")) {
       const viewingId = App.getCurrentDayId();
       if (viewingId && viewingId !== day.id) {
         strip.innerHTML = `<div class="rs-bar is-review">
@@ -5832,7 +5791,7 @@
 
     if (labelEl) labelEl.textContent = `DAY ${prog.activeSeq || 1} · ${allDone ? "今日全部完成" : "进行中"}`;
     if (ratioEl) ratioEl.textContent = `${done} / ${total}`;
-    if (fillEl) fillEl.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+    if (fillEl) fillEl.style.transform = `scaleX(${total ? done / total : 0})`;
 
     if (!tasks.length) {
       listEl.innerHTML = `<div class="muted" style="font-size:12px;">今日暂无任务</div>`;
@@ -5887,13 +5846,13 @@
     }
 
     btnOpen.addEventListener("click", () => {
-      modal.classList.remove("hidden");
+      App.openModal(modal.id);
     });
 
     if (btnChecklist && modalCl) {
       btnChecklist.addEventListener("click", () => {
         renderGuideChecklist();
-        modalCl.classList.remove("hidden");
+        App.openModal(modalCl.id);
       });
     }
 
@@ -5954,7 +5913,7 @@
           if (App && typeof App.scrollToEl === "function") {
             App.scrollToEl(el, 14);
           } else {
-            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            el.scrollIntoView({ behavior: App.scrollBehavior(), block: "start" });
           }
           el.classList.remove("jump-spotlight-pulse");
           void el.offsetWidth;
@@ -5971,8 +5930,7 @@
         gcList.addEventListener("change", (e) => {
           const row = e.target.closest("[data-gc-task]");
           if (!row || !App || typeof App.toggleTaskDone !== "function") return;
-          App.toggleTaskDone(row.dataset.gcDay, row.dataset.gcTask);
-          renderGuideChecklist();
+          App.toggleTaskDone(row.dataset.gcDay, row.dataset.gcTask, e.target.checked);
         });
       }
 
@@ -5988,14 +5946,13 @@
         delete day.completedAt;
         inp.value = "";
         App.save();
-        App.refresh();
-        renderGuideChecklist();
+        App.refreshTasks();
         App.toast("已添加到今日完成清单");
       };
       if ($("btnClQuickAdd")) $("btnClQuickAdd").addEventListener("click", addQuickTask);
       if ($("clQuickTaskInput")) {
         $("clQuickTaskInput").addEventListener("keydown", (e) => {
-          if (e.key === "Enter") { e.preventDefault(); addQuickTask(); }
+          if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); addQuickTask(); }
         });
       }
 
@@ -6022,7 +5979,7 @@
         }
         if (e.target.closest("#btnClSwitchGuide")) {
           modalCl.classList.add("hidden");
-          modal.classList.remove("hidden");
+          App.openModal(modal.id);
           return;
         }
         if (e.target.closest("#btnClOpenReport")) {
@@ -6381,6 +6338,7 @@
 
     function startSession(scope, mode, customItems) {
       fc.scope = scope || fc.scope;
+      if (!customItems) fc.dayId = App.getCurrentDayId();
       fc.mode = mode || fc.mode;
       fc.pool = Array.isArray(customItems) ? customItems : collectPool(fc.scope);
       fc.queue = shuffle(fc.pool);
@@ -6412,6 +6370,7 @@
     }
 
     function goNext() {
+      App.stopSpeak();
       fc.cursor++;
       if (fc.groupLog.length >= GROUP_SIZE && fc.cursor < fc.queue.length) {
         renderGroupSummary();
@@ -6446,7 +6405,8 @@
     function renderSummary() {
       fc.view = "summary";
       updateProgressBar();
-      if (fc.pool.length > 0 && App.recordFlashcardRoundDone) {
+      if (fc.pool.length > 0 && fc.scope === "today" && fc.dayId === App.getActiveDayId() &&
+          fc.sessionLog.size >= fc.pool.length) {
         const fcRes = App.recordFlashcardRoundDone(fc.mode);
         if (fcRes && !fcRes.justCompleted && fcRes.progress && !fcRes.progress.complete) {
           App.toast(`已完成本轮闪卡（${fcRes.progress.label}），两轮全部完成自动打勾第 7 步`);
@@ -6587,7 +6547,7 @@
         if (fc.queue[fc.cursor + 1]) App.preloadAudio(fc.queue[fc.cursor + 1].word);
         if (fc.queue[fc.cursor + 2]) App.preloadAudio(fc.queue[fc.cursor + 2].word);
       }
-      setTimeout(() => App.speak(item.word, isAudio ? 0.88 : 0.94), 80);
+      App.scheduleSpeech(item.word, isAudio ? 0.88 : 0.94, 80);
     }
 
     // 不背单词核心机制：选错第 1 次 → 给出原声/雅思语境例句提示 → 再选一次
@@ -6729,7 +6689,7 @@
           </div>
         </div>
       `;
-      if (fc.mode === "audio") setTimeout(() => App.speak(item.word, 0.94), 60);
+      if (fc.mode === "audio") App.scheduleSpeech(item.word, 0.94, 60);
     }
 
     function handleAnswer(chosenIdx, forcedWeak = false) {
@@ -6796,16 +6756,17 @@
 
       const delay = status === "peek" ? 0 : cleanRight ? 280 : 500;
       setTimeout(() => {
-        if (fc.cursor !== cardCursor || !fc.answered || fc.view !== "question") return;
+        if (modal.classList.contains("hidden") || fc.queue[cardCursor] !== item || fc.cursor !== cardCursor || !fc.answered || fc.view !== "question") return;
         renderDetailView(item, { status, wrongChoice });
       }, delay);
     }
 
     function syncFcBodyLock() {
       const isOpen = !modal.classList.contains("hidden");
+      if (document.body.classList.contains("fc-open") === isOpen) return;
       document.body.classList.toggle("fc-open", isOpen);
       if (!isOpen) {
-        if (App && typeof App.stopSpeak === "function") App.stopSpeak();
+        App.refreshVocab();
         renderRoute();
       }
     }
@@ -6815,7 +6776,7 @@
 
     function openFlashcards(defaultScope) {
       if (App && typeof App.stopSpeak === "function") App.stopSpeak();
-      modal.classList.remove("hidden");
+      App.openModal(modal.id);
       syncFcBodyLock();
       const weakCount = collectPool("weak").length;
       const scope = defaultScope === "weak" && weakCount === 0 ? "today" : (defaultScope || "today");
@@ -6991,9 +6952,9 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (modal.classList.contains("hidden")) return;
+      if (e.defaultPrevented || e.isComposing || App.topModal() !== modal) return;
       const tag = (e.target.tagName || "").toLowerCase();
-      if (tag === "input" || tag === "textarea") return;
+      if (e.key !== "Escape" && (tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") {
         const menu = $("fcMoreMenu");
@@ -7056,7 +7017,7 @@
     } else {
       lazyDirty.dashboard = true;
     }
-    renderRoute();
+    if (isTabVisible("dashboard") || isTabVisible("daily")) renderRoute();
     if (force || isTabVisible("writing")) {
       renderWritingList();
       lazyDirty.writing = false;
@@ -7071,10 +7032,12 @@
     const tab = e.target.closest(".nav-tab");
     if (!tab) return;
     const name = tab.dataset.tab;
-    if (name === "dashboard" && lazyDirty.dashboard) {
-      renderDashboard();
+    if (name === "dashboard") {
+      if (lazyDirty.dashboard) {
+        renderDashboard();
+        lazyDirty.dashboard = false;
+      }
       renderRoute();
-      lazyDirty.dashboard = false;
     } else if (name === "daily") {
       renderRoute();
     } else if (name === "writing" && lazyDirty.writing) {
@@ -7096,9 +7059,18 @@
   renderAll(true);
 
   let pending = false;
-  document.addEventListener("ielts:saved", () => {
-    if (!cloudState.applyingCloud) {
-      cloudPush(false);
+  document.addEventListener("ielts:saved", (e) => {
+    if (cloudState.applyingCloud) return;
+    cloudState.revision++;
+    markPending(true);
+    setCloudUiStatus("pending", "本机已保存，等待上传");
+    queueUpload();
+    if (e.detail === "notes" || e.detail === "device") return;
+    if (e.detail === "vocab" && !isTabVisible("dashboard")) {
+      invalidateSearchCache();
+      syncEmptyTabBadges();
+      lazyDirty.dashboard = true;
+      return;
     }
     if (pending) return;
     pending = true;
@@ -7106,5 +7078,5 @@
   });
   // 跨天自动刷新（比如开着页面过了零点）
   let lastDay = today();
-  setInterval(() => { if (today() !== lastDay) { lastDay = today(); renderAll(); } }, 60000);
+  setInterval(() => { if (today() !== lastDay) { lastDay = today(); App.updateCountdown(); renderAll(); } }, 60000);
 })();
