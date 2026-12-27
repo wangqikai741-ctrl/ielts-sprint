@@ -18,13 +18,13 @@
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,500&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="styles.css?v=20261227a" />
-  <link rel="stylesheet" href="modules.css?v=20261227a" />
-  <link rel="manifest" href="manifest.webmanifest?v=20261227a" />
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261227a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261227a" />
-  <link rel="shortcut icon" href="favicon.svg?v=20261227a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261227a" />
+  <link rel="stylesheet" href="styles.css?v=20261227b" />
+  <link rel="stylesheet" href="modules.css?v=20261227b" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261227b" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=20261227b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20261227b" />
+  <link rel="shortcut icon" href="favicon.svg?v=20261227b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=20261227b" />
   <script>
     (function () {
       try {
@@ -51,13 +51,14 @@
     html:not(.has-saved-session) #launchSplash { display: none !important; }
     html:not(.has-saved-session) #authGate { background: #f7f5f0; }
     html.pre-dark:not(.has-saved-session) #authGate { background: #111216; }
+    html.has-saved-session body { overflow: hidden; }
     html.has-saved-session #launchSplash {
       position: fixed;
       inset: 0;
       z-index: 9999;
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       background: #faf9f6;
     }
     html.has-saved-session.pre-dark #launchSplash { background: #0c0d10; }
@@ -65,7 +66,7 @@
 </head>
 <body>
   <!-- Gemini / Claude Luxury Welcome Screen for Remembered Devices -->
-  <div class="launch-splash" id="launchSplash" aria-label="BandUp 欢迎界面">
+  <div class="launch-splash" id="launchSplash" role="dialog" aria-modal="true" aria-label="BandUp 欢迎界面">
     <div class="launch-grid-bg" aria-hidden="true"></div>
     <div class="launch-ambient" id="launchAmbient" aria-hidden="true"></div>
 
@@ -85,11 +86,11 @@
         <span class="launch-top-name">BandUp</span>
       </div>
       <div class="launch-top-right">
-        <span class="launch-live-chip">
+        <span class="launch-live-chip" role="status">
           <i class="launch-live-dot" aria-hidden="true"></i>
-          <span id="launchDeviceSig">已验证设备</span>
+          <span id="launchDeviceSig">正在读取设备</span>
         </span>
-        <button type="button" class="launch-lock-icon-btn" id="btnLaunchLock" title="锁定并退出此设备" aria-label="锁定">
+        <button type="button" class="launch-lock-icon-btn" id="btnLaunchLock" title="锁定并退出此设备" aria-label="锁定并退出此设备">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
         </button>
       </div>
@@ -104,15 +105,15 @@
         <h1 class="launch-greeting"><span id="launchGreetingWord"></span>, <span class="launch-name-accent">Kai</span></h1>
         <script>(function(){var h=new Date().getHours();var g=h<5?"Still up":h<12?"Good morning":h<18?"Good afternoon":"Good evening";var el=document.getElementById("launchGreetingWord");if(el)el.textContent=g;})();</script>
       </div>
-      <p class="launch-theme-line" id="launchThemeLine">Day 1 · 校园报到与租房生活 · 正式冲刺开跑</p>
+      <p class="launch-theme-line" id="launchThemeLine">载入今日计划</p>
 
       <!-- Signature Glass Launch Pod (Claude / Gemini Command Surface) -->
       <div class="launch-pod" id="launchPod">
         <div class="launch-pod-top">
           <div class="launch-pod-info">
-            <div class="launch-pod-kicker" id="launchPodKicker">TODAY'S SPRINT · 8 HOURS</div>
-            <div class="launch-pod-meta" id="launchSplashMeta">今日任务 0 / 4 · 点击直接进入工作台</div>
-            <div class="launch-pod-bar"><span id="launchPodFill" style="transform:scaleX(0)"></span></div>
+            <div class="launch-pod-kicker" id="launchPodKicker"><span id="launchDayLabel">今日计划</span><span id="launchPercent"></span></div>
+            <div class="launch-pod-meta" id="launchSplashMeta">正在读取进度</div>
+            <div class="launch-pod-bar" aria-hidden="true"><span id="launchPodFill" style="transform:scaleX(0)"></span></div>
           </div>
           <button type="button" class="launch-enter-btn" id="btnLaunchEnter">
             <span>进入学习</span>
@@ -148,7 +149,7 @@
   </div>
 
   <!-- Auth Entry Cover (Warm Editorial Ceramic Studio · Zero-Lag Pure CSS) -->
-  <div class="auth-gate" id="authGate">
+  <div class="auth-gate" id="authGate" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-studio-bg" aria-hidden="true"></div>
     <div class="auth-progress-track" id="authProgressTrack" aria-hidden="true">
       <div class="auth-progress-bar" id="authProgressBar"></div>
@@ -179,7 +180,7 @@
     </div>
 
     <div class="auth-card" id="authCard">
-      <div class="auth-logo">
+      <div class="auth-logo" aria-hidden="true">
         <div class="auth-logo-halo-wrap">
           <div class="auth-emblem-ring" aria-hidden="true"></div>
           <div class="auth-squircle">
@@ -195,19 +196,25 @@
         </div>
       </div>
 
-      <h2 class="auth-title">Welcome back</h2>
-      <p class="auth-sub">登录你的 BandUp 雅思冲刺空间</p>
+      <h2 class="auth-title" id="authTitle">Welcome back</h2>
+      <div class="auth-caption">
+        <p class="auth-sub">登录你的 BandUp 雅思冲刺空间</p>
+        <p class="auth-error hidden" id="authError" role="alert"></p>
+      </div>
 
       <form id="authForm" class="auth-form" autocomplete="on">
         <div class="auth-fields" id="appleInputPod">
           <div class="auth-field">
             <label class="auth-field-label" for="authUser">账号 ID</label>
-            <input type="text" id="authUser" class="auth-field-input" placeholder="输入你的账号 ID" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+            <input type="text" id="authUser" class="auth-field-input" placeholder="输入你的账号 ID" autocomplete="username" enterkeyhint="next" autocapitalize="none" autocorrect="off" spellcheck="false" required />
           </div>
           <div class="auth-field">
-            <label class="auth-field-label" for="authPass">访问密码</label>
+            <div class="auth-pass-heading">
+              <label class="auth-field-label" for="authPass">访问密码</label>
+              <span id="authCaps" class="hidden" role="status">大写锁定已开启</span>
+            </div>
             <div class="auth-pass-wrap">
-              <input type="password" id="authPass" class="auth-field-input" placeholder="输入访问密码" autocomplete="current-password" required />
+              <input type="password" id="authPass" class="auth-field-input" placeholder="输入访问密码" autocomplete="current-password" enterkeyhint="go" autocorrect="off" autocapitalize="none" spellcheck="false" required />
               <button type="button" class="auth-eye-btn" id="btnAuthTogglePass" aria-label="显示密码" title="显示或隐藏密码">
                 <svg class="eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                 <svg class="eye-closed hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-6.4 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A10.9 10.9 0 0 1 12 4c6.4 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"></path><line x1="2" y1="2" x2="22" y2="22"></line></svg>
@@ -217,12 +224,11 @@
         </div>
 
         <button type="submit" class="auth-cta-btn auth-submit" id="authSubmitBtn">
-          <span class="auth-cta-lbl">进入学习空间</span>
+          <span class="auth-spinner" aria-hidden="true"></span>
+          <span class="auth-cta-lbl" id="authStatusLine" aria-live="polite" aria-atomic="true">进入学习空间</span>
+          <svg class="apple-arrow-icon auth-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
           <svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
         </button>
-
-        <div class="auth-status-line" id="authStatusLine" role="status" aria-live="polite"></div>
-        <div class="auth-error hidden" id="authError">账号或密码不正确，请重试。</div>
 
         <div class="auth-max-box hidden" id="authMaxDevicesBox">
           <div class="auth-max-head">已达 4 台设备同时在线上限</div>
@@ -1999,8 +2005,8 @@
   <!-- Toast Notification -->
   <div class="toast hidden" id="toast"></div>
 
-  <script src="data.js?v=20261227a"></script>
-  <script src="app.js?v=20261227a"></script>
-  <script src="modules.js?v=20261227a"></script>
+  <script src="data.js?v=20261227b"></script>
+  <script src="app.js?v=20261227b"></script>
+  <script src="modules.js?v=20261227b"></script>
 </body>
 </html>

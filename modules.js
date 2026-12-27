@@ -2061,6 +2061,11 @@
 
   function setCloudUiStatus(status, subText) {
     cloudState.status = status;
+    const live = document.querySelector(".launch-live-chip");
+    if (live) {
+      live.dataset.sync = status;
+      live.title = ({ synced: "已同步", syncing: "正在同步", pending: "等待同步", offline: "暂时离线" })[status] || "尚未同步";
+    }
     const dotTop = $("cloudSyncDot");
     const dotModal = $("cloudModalDot");
     [dotTop, dotModal].forEach((dot) => {
@@ -2455,80 +2460,51 @@
     return !!getCloudSession();
   }
 
-  const AUTH_CTA_HTML = `<span class="auth-cta-lbl">进入学习空间</span><svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>`;
-  const AUTH_CHECK_SVG = `<svg class="apple-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+  const reduceEntryMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let authStageTimer = 0;
+  let unlockTimer = 0;
+  let launchTimer = 0;
 
-  // Multi-stage entry feedback: idle -> verifying -> syncing -> ready (or error)
-  function setAuthStage(stage, subText = "") {
-    const track = $("authProgressTrack");
-    const bar = $("authProgressBar");
+  // Only the visible cover participates in keyboard navigation.
+  function coverWorkbench(covered) {
+    document.querySelectorAll("body > .topbar, body > .main-container").forEach(el => {
+      el.inert = covered;
+    });
+  }
+
+  function focusAccount() {
+    if (window.matchMedia("(pointer: fine)").matches) $("authUser").focus({ preventScroll: true });
+  }
+
+  function setAuthStage(stage) {
+    clearTimeout(authStageTimer);
+    const busy = stage === "verifying" || stage === "syncing";
+    const ready = stage === "ready";
     const btn = $("authSubmitBtn");
-    const line = $("authStatusLine");
-    const card = $("authCard");
-    const kickBtn = $("btnKickOldestLogin");
-    if (authStageTimer) { clearTimeout(authStageTimer); authStageTimer = 0; }
-    const scale = { idle: 0, verifying: 0.48, syncing: 0.86, ready: 1, error: 1 }[stage] ?? 0;
+    const bar = $("authProgressBar");
+    $("authProgressTrack").classList.toggle("is-active", stage !== "idle");
+    bar.classList.toggle("is-ready", ready);
+    bar.classList.toggle("is-error", stage === "error");
+    bar.style.transform = `scaleX(${({ verifying: 0.48, syncing: 0.86, ready: 1, error: 1 })[stage] || 0})`;
+    btn.disabled = busy || ready;
+    btn.classList.toggle("is-verifying", busy);
+    btn.classList.toggle("is-success", ready);
+    $("authStatusLine").textContent = ({
+      verifying: "正在验证", syncing: "正在同步进度", ready: "已登录"
+    })[stage] || "进入学习空间";
+    $("authCard").classList.toggle("is-verifying", busy);
+    $("authCard").classList.toggle("is-verified", ready);
+    $("authUser").readOnly = $("authPass").readOnly = btn.disabled;
+    $("authRemember").disabled = $("btnAuthTogglePass").disabled = btn.disabled;
+    $("btnKickOldestLogin").disabled = btn.disabled;
+    if (stage === "error") authStageTimer = setTimeout(() => setAuthStage("idle"), 520);
+  }
 
-    if (bar) {
-      if (stage === "idle") {
-        const wasActive = track && track.classList.contains("is-active");
-        const snapBack = () => {
-          bar.style.transition = "none";
-          bar.classList.remove("is-syncing", "is-ready", "is-error");
-          bar.style.transform = "scaleX(0)";
-          void bar.offsetWidth;
-          bar.style.transition = "";
-        };
-        if (wasActive) setTimeout(() => { if (!track.classList.contains("is-active")) snapBack(); }, 220);
-        else snapBack();
-      } else {
-        bar.style.transition = "";
-        bar.classList.remove("is-syncing", "is-ready", "is-error");
-        if (stage === "syncing") bar.classList.add("is-syncing");
-        if (stage === "ready") bar.classList.add("is-ready");
-        if (stage === "error") bar.classList.add("is-error");
-        bar.style.transform = `scaleX(${scale})`;
-      }
-    }
-    if (track) track.classList.toggle("is-active", stage !== "idle");
-
-    if (btn) {
-      btn.classList.remove("is-verifying", "is-syncing", "is-success");
-      btn.disabled = stage === "verifying" || stage === "syncing" || stage === "ready";
-      if (stage === "verifying") {
-        btn.classList.add("is-verifying");
-        btn.innerHTML = `<span class="auth-spinner" aria-label="验证中"></span>`;
-      } else if (stage === "syncing") {
-        btn.classList.add("is-syncing");
-        btn.innerHTML = `<span class="auth-spinner" aria-label="载入中"></span>`;
-      } else if (stage === "ready") {
-        btn.classList.add("is-success");
-        btn.innerHTML = AUTH_CHECK_SVG;
-      } else {
-        btn.innerHTML = AUTH_CTA_HTML;
-      }
-    }
-    if (kickBtn) kickBtn.disabled = btn ? btn.disabled : false;
-
-    if (line) {
-      line.classList.toggle("is-syncing", stage === "syncing" || stage === "ready");
-      if (subText && stage !== "idle" && stage !== "error") {
-        line.textContent = subText;
-        line.classList.add("is-shown");
-      } else {
-        line.classList.remove("is-shown");
-      }
-    }
-
-    if (card) {
-      card.classList.toggle("is-verifying", stage === "verifying" || stage === "syncing");
-      card.classList.toggle("is-verified", stage === "ready");
-    }
-
-    if (stage === "error") {
-      authStageTimer = setTimeout(() => setAuthStage("idle"), 520);
-    }
+  function clearAuthError() {
+    $("authError").classList.add("hidden");
+    $("authCard").classList.remove("shake");
+    $("authPass").removeAttribute("aria-invalid");
+    $("authPass").removeAttribute("aria-describedby");
   }
 
   function refreshAuthCoverMeta() {
@@ -2556,6 +2532,7 @@
     const pass = $("authPass");
     const eye = $("btnAuthTogglePass");
     if (pass) pass.type = "password";
+    $("authCaps").classList.add("hidden");
     if (eye) {
       const o = eye.querySelector(".eye-open");
       const c = eye.querySelector(".eye-closed");
@@ -2568,112 +2545,122 @@
   function unlockGate(instant = false) {
     const gate = $("authGate");
     if (!gate) return;
+    clearTimeout(unlockTimer);
     if (instant) {
       gate.classList.add("hidden");
       document.body.classList.remove("auth-locked");
       setAuthStage("idle");
       return;
     }
+    $("authPass").value = "";
+    gate.classList.remove("locking");
     gate.classList.add("unlocking");
     document.body.classList.remove("auth-locked");
     document.body.classList.add("auth-revealing");
-    setTimeout(() => {
+    unlockTimer = setTimeout(() => {
+      coverWorkbench(false);
       gate.classList.add("hidden");
       gate.classList.remove("unlocking");
       document.body.classList.remove("auth-revealing");
       setAuthStage("idle");
       resetAuthPassVisibility();
       if (!document.body.classList.contains("dark")) document.documentElement.classList.remove("pre-dark");
-    }, 480);
+    }, reduceEntryMotion() ? 0 : 340);
   }
 
-
   function updateLaunchSplashMeta() {
+    if (!document.documentElement.classList.contains("has-saved-session")) return;
     const greetEl = $("launchGreetingWord");
     const themeEl = $("launchThemeLine");
-    const kickerEl = $("launchPodKicker");
+    const kickerEl = $("launchDayLabel");
     const metaEl = $("launchSplashMeta");
     const fillEl = $("launchPodFill");
     const sigEl = $("launchDeviceSig");
     try {
       const hr = new Date().getHours();
       if (greetEl) {
-        greetEl.textContent = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
+        greetEl.textContent = hr < 5 ? "Still up" : hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
       }
       const prog = getSprintProgress();
       const day = prog.activeDay || S().days[0];
       const tasks = (day && Array.isArray(day.tasks)) ? day.tasks : [];
       const done = tasks.filter((t) => t.done).length;
-      const total = tasks.length || 4;
-      const pct = Math.round((done / total) * 100);
+      const total = tasks.length;
+      const ratio = total ? done / total : 0;
+      const pct = Math.round(ratio * 100);
       const examDate = S().examDate || "2027-01-23";
       const daysLeft = Math.max(0, Math.ceil((new Date(examDate + "T00:00:00") - new Date(today() + "T00:00:00")) / 86400000));
       const dayTopic = (day && day.label && day.label.includes("·")) ? day.label.split("·").slice(1).join("·").trim() : "雅思机考闭关";
 
       if (themeEl) themeEl.textContent = `Day ${prog.activeSeq || 1} · ${dayTopic} · 距机考 ${daysLeft} 天`;
-      if (kickerEl) kickerEl.textContent = `DAY ${prog.activeSeq || 1} · 8H SPRINT · ${pct}%`;
-      if (metaEl) {
-        metaEl.textContent = done >= total
-          ? `今日 ${total} 项任务已全部完成 · 可复盘或刷闪卡`
-          : `今日已完成 ${done} / ${total} 项 · 准备就绪，随时开始`;
+      if (kickerEl) kickerEl.textContent = `DAY ${String(prog.activeSeq).padStart(2, "0")} · 8H SPRINT`;
+      $("launchPercent").textContent = total ? `${pct}%` : "";
+      if (metaEl) metaEl.textContent = !total ? "今日暂无任务" :
+        done === total ? `今日 ${total} 项任务已全部完成` : `今日任务已完成 ${done} / ${total} 项`;
+      if (fillEl) {
+        fillEl.parentElement.style.setProperty("--steps", total > 1 && total <= 12 ? total : 1);
+        fillEl.style.transform = `scaleX(${ratio})`;
       }
-      if (fillEl) fillEl.style.transform = `scaleX(${pct / 100})`;
       if (sigEl) {
         const label = detectBaseDeviceLabel();
         const net = getDeviceNetworkSync();
         const tz = getLocalTimezoneInfo();
         const loc = net.proxyMismatch ? (tz.label || net.label) : (net.label !== "未知地区" ? net.label : tz.label);
         const role = isCurrentDeviceDesktop() ? "主控端" : "";
-        sigEl.textContent = [label, loc, role].filter(Boolean).join(" · ");
+        const compact = window.matchMedia("(max-width: 520px)").matches;
+        sigEl.textContent = [label, compact ? (loc || "").split(" · ")[0] : loc, compact ? "" : role].filter(Boolean).join(" · ");
       }
     } catch (e) {
       if (metaEl) metaEl.textContent = "准备就绪，随时开始";
     }
   }
 
-  function dismissLaunchSplash(instant = false) {
+  function dismissLaunchSplash(instant = false, onEntered) {
     const splash = $("launchSplash");
-    if (!splash) {
-      document.documentElement.classList.remove("has-saved-session", "pre-dark");
-      return;
-    }
-    if (instant) {
-      splash.classList.add("hidden");
-      document.documentElement.classList.remove("has-saved-session", "pre-dark");
-      return;
-    }
-    if (splash.classList.contains("is-leaving") || splash.classList.contains("hidden")) return;
-    requestAnimationFrame(() => {
-      splash.classList.add("is-leaving");
-    });
-    setTimeout(() => {
+    const finish = () => {
       splash.classList.add("hidden");
       splash.classList.remove("is-leaving");
       document.documentElement.classList.remove("has-saved-session", "pre-dark");
-    }, 300);
+      if (!instant) {
+        coverWorkbench(false);
+        onEntered?.();
+      }
+    };
+    if (instant) {
+      clearTimeout(launchTimer);
+      finish();
+      return;
+    }
+    if (splash.classList.contains("hidden") || splash.classList.contains("is-leaving")) return;
+    splash.classList.add("is-leaving");
+    launchTimer = setTimeout(finish, reduceEntryMotion() ? 0 : 280);
   }
 
   function lockGate() {
     const gate = $("authGate");
     if (!gate) return;
+    clearTimeout(unlockTimer);
+    coverWorkbench(true);
+    gate.classList.remove("unlocking");
+    document.body.classList.remove("auth-revealing");
     dismissLaunchSplash(true);
     clearCloudSession();
     App.stopSpeak();
     App.closeAllModals();
     cloudState.pendingAuth = null;
     if ($("authPass")) $("authPass").value = "";
-    if ($("authError")) $("authError").classList.add("hidden");
+    clearAuthError();
     if ($("authMaxDevicesBox")) $("authMaxDevicesBox").classList.add("hidden");
     setAuthStage("idle");
     resetAuthPassVisibility();
     refreshAuthCoverMeta();
-    const card = gate.querySelector(".auth-card");
-    if (card) card.classList.remove("shake");
+    gate.style.removeProperty("--keyboard");
+    gate.scrollTop = 0;
     gate.classList.remove("hidden", "unlocking");
     gate.classList.add("locking");
     document.body.classList.add("auth-locked");
     setTimeout(() => gate.classList.remove("locking"), 460);
-    setTimeout(() => { if ($("authUser")) $("authUser").focus(); }, 120);
+    focusAccount();
   }
 
   function showMaxDevicesBox(devices) {
@@ -2697,6 +2684,7 @@
     const gate = $("authGate");
     const form = $("authForm");
     if (!gate || !form) return;
+    coverWorkbench(true);
 
     // Clear legacy local-only token so every device registers with cloud sync cleanly
     try {
@@ -2706,13 +2694,14 @@
 
     const splash = $("launchSplash");
     if (splash) {
+      window.matchMedia("(max-width: 520px)").addEventListener("change", updateLaunchSplashMeta);
       const amb = $("launchAmbient");
       if (amb && window.matchMedia && window.matchMedia("(hover: hover)").matches) {
         let ambRaf = 0;
         let ambX = 0;
         let ambY = 0;
         splash.addEventListener("pointermove", (e) => {
-          if (splash.classList.contains("hidden") || splash.classList.contains("is-leaving")) return;
+          if (reduceEntryMotion() || splash.classList.contains("hidden") || splash.classList.contains("is-leaving")) return;
           ambX = e.clientX;
           ambY = e.clientY;
           if (ambRaf) return;
@@ -2724,7 +2713,8 @@
         }, { passive: true });
       }
 
-      splash.addEventListener("click", async (e) => {
+      splash.addEventListener("click", (e) => {
+        if (splash.classList.contains("is-leaving")) return;
         if (e.target.closest("#btnLaunchLock")) {
           e.stopPropagation();
           cloudLogout();
@@ -2735,8 +2725,7 @@
         if (quickBtn) {
           e.stopPropagation();
           const dest = quickBtn.dataset.launchGo;
-          dismissLaunchSplash(false);
-          setTimeout(() => {
+          dismissLaunchSplash(false, () => {
             if (dest === "passage") {
               App.goTab("daily");
               setTimeout(() => {
@@ -2750,7 +2739,7 @@
             } else if (dest === "checklist" && $("btnOpenChecklist")) {
               $("btnOpenChecklist").click();
             }
-          }, 260);
+          });
           return;
         }
         // Clicking enter button or empty backdrop enters workspace
@@ -2760,6 +2749,8 @@
       });
       document.addEventListener("keydown", (e) => {
         if (splash.classList.contains("hidden") || !document.documentElement.classList.contains("has-saved-session")) return;
+        if (e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.altKey || e.ctrlKey) return;
+        if (e.target.closest?.("button, input, textarea, select, [contenteditable]")) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           dismissLaunchSplash(false);
@@ -2788,7 +2779,7 @@
       detectDeviceSpecsAsync();
       detectDeviceRegionAsync();
       document.body.classList.add("auth-locked");
-      setTimeout(() => { if ($("authUser")) $("authUser").focus(); }, 50);
+      focusAccount();
     }
 
     let loggingIn = false;
@@ -2799,23 +2790,23 @@
       const errEl = $("authError");
       const maxBox = $("authMaxDevicesBox");
 
-      errEl.classList.add("hidden");
-      if (!kickOldest && maxBox) maxBox.classList.add("hidden");
-      if (card) card.classList.remove("shake");
+      clearAuthError();
+      resetAuthPassVisibility();
+      if (!kickOldest) {
+        cloudState.pendingAuth = null;
+        maxBox.classList.add("hidden");
+      }
       setAuthStage("verifying");
 
-      const failShake = () => {
-        if (!card) return;
-        card.classList.remove("shake");
-        void card.offsetWidth;
-        card.classList.add("shake");
-      };
-
-      await Promise.race([detectDeviceSpecsAsync(), new Promise((r) => setTimeout(r, 250))]);
-      const deviceId = getDeviceId();
-      const deviceName = detectDeviceName();
-
       try {
+        if (!kickOldest) {
+          const user = $("authUser").value.trim();
+          const pass = $("authPass").value.trim();
+          hash = await sha256Hex(`ielts_sprint_v1:${user}:${pass}`);
+        }
+        await Promise.race([detectDeviceSpecsAsync(), new Promise((r) => setTimeout(r, 250))]);
+        const deviceId = getDeviceId();
+        const deviceName = detectDeviceName();
         const res = await sbRpc("bandup_login", {
           p_pass_hash: hash,
           p_device_id: deviceId,
@@ -2828,7 +2819,6 @@
           if (maxBox) maxBox.classList.add("hidden");
           saveCloudSession(res.token, deviceId, remember);
           if (getCloudSession()?.token !== res.token) {
-            loggingIn = false;
             setAuthStage("error");
             errEl.textContent = "无法保存登录状态，请检查浏览器存储设置";
             errEl.classList.remove("hidden");
@@ -2837,64 +2827,109 @@
           cloudState.devices = uniqueDevices(res.devices);
           setAuthStage("syncing");
 
-          // Paint the syncing stage first, then do the heavy merge while the cover is still opaque
-          requestAnimationFrame(() => requestAnimationFrame(async () => {
-            if (getCloudSession()?.token !== res.token) { loggingIn = false; return; }
-            renderOnlineDevices();
-            const synced = await syncCloud({ initial: res });
-            if (getCloudSession()?.token !== res.token) { loggingIn = false; return; }
-            setAuthStage("ready");
-            setTimeout(() => {
-              loggingIn = false;
-              if (getCloudSession()?.token !== res.token) return;
-              unlockGate(false);
-              if (synced) syncMyDeviceProfile();
-              App.toast(synced ? `已登录 · 在线 ${cloudState.devices.length}/${MAX_ONLINE_DEVICES}` : "已登录，请查看云端同步状态");
-            }, 320);
-          }));
+          // Let the button paint before merging the snapshot, without delaying a fast response.
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          if (getCloudSession()?.token !== res.token) return setAuthStage("idle");
+          renderOnlineDevices();
+          const synced = await syncCloud({ initial: res });
+          if (getCloudSession()?.token !== res.token) return setAuthStage("idle");
+          setAuthStage("ready");
+          await new Promise(resolve => setTimeout(resolve, reduceEntryMotion() ? 0 : 320));
+          if (getCloudSession()?.token !== res.token) return setAuthStage("idle");
+          unlockGate(false);
+          if (synced) syncMyDeviceProfile();
+          App.toast(synced ? `已登录 · 在线 ${cloudState.devices.length}/${MAX_ONLINE_DEVICES}` : "已登录，请查看云端同步状态");
           return;
         }
 
-        loggingIn = false;
         setAuthStage("error");
-
         if (res && res.error === "MAX_DEVICES") {
           cloudState.pendingAuth = { hash, remember };
           showMaxDevicesBox(res.devices);
-          failShake();
+          $("btnKickOldestLogin").scrollIntoView({ block: "nearest" });
           return;
         }
 
         errEl.textContent = "账号或密码不正确，请重试";
         errEl.classList.remove("hidden");
-        failShake();
+        card.classList.add("shake");
         $("authPass").value = "";
+        $("authPass").setAttribute("aria-invalid", "true");
+        $("authPass").setAttribute("aria-describedby", "authError");
         $("authPass").focus();
       } catch (err) {
-        loggingIn = false;
         setAuthStage("error");
         errEl.textContent = "无法连接云端，请检查网络后重试";
         errEl.classList.remove("hidden");
-        failShake();
+      } finally {
+        loggingIn = false;
       }
     }
 
-    // Cover controls: password visibility, theme switch, countdown + device hint
-    const eyeBtn = $("btnAuthTogglePass");
-    if (eyeBtn) {
-      eyeBtn.addEventListener("click", () => {
-        const pass = $("authPass");
-        if (!pass) return;
-        const show = pass.type === "password";
-        pass.type = show ? "text" : "password";
-        const o = eyeBtn.querySelector(".eye-open");
-        const c = eyeBtn.querySelector(".eye-closed");
-        if (o) o.classList.toggle("hidden", show);
-        if (c) c.classList.toggle("hidden", !show);
-        eyeBtn.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+    const pass = $("authPass");
+    const user = $("authUser");
+    const eye = $("btnAuthTogglePass");
+    form.addEventListener("input", () => {
+      if (loggingIn) return;
+      if (!$("authError").classList.contains("hidden")) clearAuthError();
+      if (cloudState.pendingAuth) {
+        cloudState.pendingAuth = null;
+        $("authMaxDevicesBox").classList.add("hidden");
+      }
+    });
+    user.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing && user.value.trim() && !pass.value) {
+        e.preventDefault();
         pass.focus();
-      });
+      }
+    });
+    const showCaps = e => {
+      $("authCaps").classList.toggle("hidden", !e.getModifierState("CapsLock"));
+    };
+    pass.addEventListener("keydown", showCaps);
+    pass.addEventListener("keyup", showCaps);
+    pass.addEventListener("blur", () => $("authCaps").classList.add("hidden"));
+    eye.addEventListener("pointerdown", e => {
+      if (document.activeElement === pass) e.preventDefault();
+    });
+    eye.addEventListener("click", e => {
+      const show = pass.type === "password";
+      const { selectionStart, selectionEnd } = pass;
+      pass.type = show ? "text" : "password";
+      eye.querySelector(".eye-open").classList.toggle("hidden", show);
+      eye.querySelector(".eye-closed").classList.toggle("hidden", !show);
+      eye.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+      if (e.detail) pass.focus({ preventScroll: true });
+      pass.setSelectionRange(selectionStart, selectionEnd);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && pass.type === "text") resetAuthPassVisibility();
+    });
+
+    // iOS can pan the visual viewport without resizing the fixed login cover.
+    const viewport = window.visualViewport;
+    if (viewport && window.matchMedia("(pointer: coarse)").matches) {
+      let frame;
+      const keepFieldVisible = () => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          if (gate.classList.contains("hidden") || viewport.scale !== 1) return;
+          const bottom = viewport.offsetTop + viewport.height;
+          gate.style.setProperty("--keyboard", Math.max(0, window.innerHeight - bottom) + "px");
+          const field = document.activeElement;
+          if (field !== user && field !== pass) return;
+          const rect = field.getBoundingClientRect();
+          const top = rect.top - 32 - viewport.offsetTop;
+          const end = field === pass ? $("authSubmitBtn").getBoundingClientRect().bottom : rect.bottom;
+          const over = (viewport.height > 180 ? end : rect.bottom) + 16 - bottom;
+          if (top < 0) gate.scrollTop += top;
+          else if (over > 0) gate.scrollTop += Math.min(top, over);
+        });
+      };
+      viewport.addEventListener("resize", keepFieldVisible);
+      gate.addEventListener("focusin", keepFieldVisible);
     }
+
     const authThemeBtn = $("btnAuthTheme");
     if (authThemeBtn) {
       authThemeBtn.addEventListener("click", () => {
@@ -2911,11 +2946,13 @@
       const submitBtn = form.querySelector(".auth-submit");
       if (submitBtn && submitBtn.disabled) return;
 
-      const user = ($("authUser").value || "").trim();
-      const pass = ($("authPass").value || "").trim();
-      const remember = $("authRemember").checked;
-      const hash = await sha256Hex(`ielts_sprint_v1:${user}:${pass}`);
-      performCloudLogin({ hash, remember, kickOldest: false });
+      if (!user.value.trim() || !pass.value.trim()) {
+        $("authError").textContent = "请输入账号和密码";
+        $("authError").classList.remove("hidden");
+        (!user.value.trim() ? user : pass).focus();
+        return;
+      }
+      performCloudLogin({ remember: $("authRemember").checked });
     });
 
     const btnKickOldest = $("btnKickOldestLogin");
