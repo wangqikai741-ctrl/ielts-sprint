@@ -1411,7 +1411,7 @@
   function serializeCleanPassageHtml(container) {
     const clone = container.cloneNode(true);
     clone.querySelectorAll(".para-trans-inline").forEach((el) => el.remove());
-    clone.querySelectorAll(".user-saved-word").forEach((el) => {
+    clone.querySelectorAll(".passage-token, .user-saved-word").forEach((el) => {
       const parent = el.parentNode;
       while (el.firstChild) parent.insertBefore(el.firstChild, el);
       parent.removeChild(el);
@@ -1426,6 +1426,7 @@
     if (!day) return;
     $("passageTitle").textContent = day.title || day.label;
     $("passageContent").innerHTML = buildPassageHtml(day);
+    if (!clozeMode) wrapPassageWords($("passageContent"));
     refreshSavedWordHighlights();
     syncInlineTranslations();
 
@@ -1451,6 +1452,48 @@
     }
   }
 
+  // Keep the original text and highlight nodes. One word can cross an old <mark> boundary.
+  function wrapPassageWords(container) {
+    let id = 0;
+    for (const paragraph of container.querySelectorAll("p")) {
+      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      let node;
+      while ((node = walker.nextNode())) nodes.push(node);
+      const words = paragraph.textContent.matchAll(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g);
+      let match = words.next().value;
+      let offset = 0;
+      for (const text of nodes) {
+        const end = offset + text.length;
+        const fragment = document.createDocumentFragment();
+        let cursor = 0;
+        while (match && match.index < end) {
+          const wordEnd = match.index + match[0].length;
+          if (!text.parentElement.closest(".core-word")) {
+            const from = Math.max(0, match.index - offset);
+            const to = Math.min(text.length, wordEnd - offset);
+            if (cursor < from) fragment.append(text.data.slice(cursor, from));
+            const span = document.createElement("span");
+            span.className = "passage-token";
+            span.dataset.userWord = match[0].replace(/’/g, "'").toLowerCase();
+            span.dataset.occurrence = id;
+            span.textContent = text.data.slice(from, to);
+            fragment.append(span);
+            cursor = to;
+          }
+          if (wordEnd > end) break;
+          match = words.next().value;
+          id++;
+        }
+        if (cursor) {
+          if (cursor < text.length) fragment.append(text.data.slice(cursor));
+          text.replaceWith(fragment);
+        }
+        offset = end;
+      }
+    }
+  }
+
   function refreshSavedWordHighlights() {
     document.querySelectorAll("#passageContent .core-word").forEach((el) => {
       const w = el.dataset.word || el.textContent;
@@ -1460,83 +1503,19 @@
     const container = $("passageContent");
     if (!container) return;
 
-    // 1) Unwrap previous transient .user-saved-word spans cleanly
-    container.querySelectorAll(".user-saved-word").forEach((span) => {
-      const parent = span.parentNode;
-      if (!parent) return;
-      while (span.firstChild) parent.insertBefore(span.firstChild, span);
-      parent.removeChild(span);
-    });
-    container.normalize();
-
     if (clozeMode) return;
-
-    // 2) Collect non-core English words that are unmastered in vocabBook or marked weak
-    const day = getCurrentDay();
-    const coreSet = new Set(((day && day.words) || []).map((w) => String(w.word || "").toLowerCase()));
     const userWords = new Set();
     (state.vocabBook || []).forEach((v) => {
       if (v.mastered) return;
       const w = String(v.word || "").trim().toLowerCase();
-      if (w.length >= 2 && /^[a-z][a-z'-]*$/.test(w) && !coreSet.has(w)) userWords.add(w);
+      if (w) userWords.add(w);
     });
-    Object.entries(state.wordStats || {}).forEach(([w, st]) => {
-      if (!st || st.status !== "weak") return;
-      const k = String(w || "").trim().toLowerCase();
-      if (k.length >= 2 && /^[a-z][a-z'-]*$/.test(k) && !coreSet.has(k)) userWords.add(k);
+    Object.entries(state.wordStats || {}).forEach(([word, st]) => {
+      if (st?.status === "weak") userWords.add(word.trim().toLowerCase());
     });
-    if (!userWords.size) return;
-
-    const escapedList = Array.from(userWords)
-      .sort((a, b) => b.length - a.length)
-      .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const pattern = new RegExp(`\\b(${escapedList.join("|")})\\b`, "gi");
-
-    // 3) Decorate matching plain words inside passage paragraphs with an amber dashed underline
-    const paras = container.querySelectorAll("p");
-    paras.forEach((pEl) => {
-      const textNodes = [];
-      const walker = document.createTreeWalker(pEl, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-          if (node.parentElement && node.parentElement.closest(".core-word, .user-saved-word, .cloze-hint, .para-trans-inline")) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          return NodeFilter.FILTER_ACCEPT;
-        }
-      });
-      let n;
-      while ((n = walker.nextNode())) textNodes.push(n);
-
-      textNodes.forEach((textNode) => {
-        const text = textNode.nodeValue;
-        pattern.lastIndex = 0;
-        if (!pattern.test(text)) return;
-        pattern.lastIndex = 0;
-        const frag = document.createDocumentFragment();
-        let lastIdx = 0;
-        let m;
-        while ((m = pattern.exec(text)) !== null) {
-          if (m.index > lastIdx) frag.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
-          const span = document.createElement("span");
-          span.className = "user-saved-word";
-          span.dataset.userWord = m[0].toLowerCase();
-          span.title = "已标注拓展生词 · 点击查看中文释义与发音";
-          span.textContent = m[0];
-          frag.appendChild(span);
-          lastIdx = m.index + m[0].length;
-        }
-        if (lastIdx < text.length) frag.appendChild(document.createTextNode(text.slice(lastIdx)));
-        textNode.parentNode.replaceChild(frag, textNode);
-      });
+    container.querySelectorAll(".passage-token").forEach(span => {
+      span.classList.toggle("user-saved-word", userWords.has(span.dataset.userWord));
     });
-
-    if (currentInspectedWord) {
-      const activeKey = String(currentInspectedWord.word || "").toLowerCase();
-      container.querySelectorAll(`.user-saved-word[data-user-word="${CSS.escape(activeKey)}"]`).forEach((el) => {
-        el.classList.add("active-word");
-      });
-    }
   }
 
   function renderCoreWordList() {
@@ -1614,91 +1593,141 @@
     renderInspectorWordObj(wObj);
   }
 
-  async function inspectAnyWord(rawTerm) {
+  // Instant reading glosses for the two bundled passages, independent of the online dictionary.
+  const passageGlosses = {
+    a: "一，一个（不定冠词）", about: "关于", academic: "学术的", afford: "负担得起",
+    after: "在……之后", afternoon: "下午", air: "空气", airport: "机场", all: "所有的",
+    along: "沿着", alongside: "与……同时；与……并列", although: "尽管，虽然",
+    an: "一，一个（用于元音音素前）", and: "和；并且", answered: "回答了", apartment: "公寓",
+    arrangement: "安排", arrive: "到达", arrived: "到达了", as: "作为；当……时",
+    ask: "询问", asked: "询问了；请求了", at: "在（某时间或地点）", autumn: "秋天", away: "离开；远离",
+    be: "是；处于某种状态", became: "变得，成为", because: "因为", been: "曾经是（be 的过去分词）",
+    before: "在……之前", begun: "开始（begin 的过去分词）", beside: "在……旁边", book: "书；预订",
+    breeze: "微风", bridge: "桥", browsed: "浏览了，随意看了看", bus: "公共汽车", buses: "公共汽车（复数）",
+    busy: "繁忙的", by: "通过；乘坐；在……旁边", calm: "安静的，平静的", calmer: "更安静的",
+    campsite: "露营地", campus: "校园", car: "汽车", carefully: "仔细地；小心地", cars: "汽车（复数）",
+    case: "情况；in case 意为“以防”", caused: "引起了，导致了", ceramic: "陶瓷的", chatting: "聊天，闲谈",
+    checked: "查看了，核对了", checking: "查看，核对", chose: "选择了", city: "城市", class: "课；班级",
+    club: "社团，俱乐部", commercial: "商业的，商业化的", complete: "完成", completed: "完成了",
+    completely: "完全地，彻底地", convinced: "确信的，深信的", could: "能，可以", "couldn't": "不能，无法",
+    council: "地方议会，市政委员会", country: "乡村；国家", countryside: "乡村，农村", creating: "创造，营造",
+    daily: "每日的，日常的", decade: "十年", decided: "决定了（decide 的过去式）", desk: "服务台；书桌",
+    dinner: "晚餐", downtown: "在市中心", drove: "驾车，开车（drive 的过去式）", during: "在……期间",
+    early: "早，提早", easily: "容易地，轻松地", electricity: "电，电力", enjoy: "享受，喜欢",
+    enjoying: "享受，欣赏", escape: "短途度假；逃离", even: "甚至", evening: "傍晚，晚上",
+    eventually: "最终，终于", every: "每一个", explore: "探索，探访", express: "快车，特快列车",
+    "family-run": "家庭经营的", fastest: "最快的", feel: "感觉；给人……的感觉",
+    feeling: "感到；感觉", felt: "感到，觉得（feel 的过去式）", finding: "找到，寻找",
+    first: "第一；最初", flat: "公寓（英式英语）", following: "沿着；跟随", for: "为了；对于；持续……时间",
+    found: "找到了", free: "免费的；空闲的", friendly: "友好的", friends: "朋友（复数）",
+    from: "从；来自", full: "齐全的；满的", green: "绿色的，葱绿的", had: "有；与过去分词连用表示过去完成时",
+    handmade: "手工制作的", harming: "损害，伤害", he: "他", heading: "前往；heading home 意为“回家”",
+    helped: "帮助了", her: "她；她的", hills: "山丘，丘陵", him: "他（宾格）", his: "他的",
+    historic: "有历史意义的，历史悠久的", home: "家；回家", hours: "小时；时段", how: "如何，怎样",
+    however: "然而，不过", huge: "巨大的", in: "在……里；在……期间", included: "包括在内的",
+    instead: "代替，反而；instead of 意为“而不是”", it: "它；也可作形式主语", juggling: "同时应付多件事",
+    kept: "保留，保存了", lakeside: "湖畔的，湖边的", landed: "降落了，着陆了", lane: "小路；车道",
+    later: "后来，之后", learned: "学会了，得知了", learning: "学习，学会", leaving: "离开，出发",
+    leo: "利奥（人名）", library: "图书馆", life: "生活；生命", light: "轻便的；轻的", like: "例如；像",
+    local: "当地的，本地的", luckily: "幸运的是", made: "使……成为；做了", managed: "设法做到，成功做成",
+    maya: "玛雅（人名）", minutes: "分钟", misty: "薄雾笼罩的", modern: "现代的", monday: "星期一",
+    month: "月，月份；一个月", monthly: "每月的", morning: "早晨，上午", most: "大多数的", mountain: "山，山地",
+    moving: "搬家，搬迁；移动", near: "在……附近", nearby: "在附近；附近的", needed: "需要",
+    new: "新的", night: "夜晚，晚上", noise: "噪音，喧闹声", noted: "指出，提到", occasionally: "偶尔",
+    of: "……的；属于……", offer: "提供", offered: "提供了", on: "在……上；在某一天",
+    once: "一旦；曾经，有一次", online: "在线的，网上的", only: "只，仅仅", outdoor: "户外的",
+    over: "在……期间；超过", overlooking: "俯瞰，眺望", packed: "收拾了，打包了", paper: "论文；纸",
+    park: "公园", pass: "度过，消磨；通过", past: "过去的；经过", pay: "支付，缴纳",
+    peaceful: "宁静的，安静的", peak: "高峰的；顶峰", photography: "摄影", pick: "挑选；pick up 意为“领取，拿取”",
+    picked: "挑选了；picked up 可指“领取了，买了”", pitched: "搭起了（帐篷）", planned: "计划了，规划了",
+    plans: "计划，方案（复数）", politely: "礼貌地", priority: "优先事项", private: "私人的，私有的",
+    proved: "事实证明是", public: "公共的", quality: "质量，品质", quickly: "迅速地，很快地",
+    quiet: "安静的，宁静的", quite: "相当，颇为", rail: "铁路，轨道", rain: "雨，雨水", reached: "到达了",
+    recently: "最近，近来", recharged: "恢复精力的，重新充满活力的", recovered: "恢复了",
+    regional: "地区的，区域性的", regular: "经常的，固定的", rental: "租用的；租赁", rising: "上升的，增加的",
+    room: "房间；空间", saturday: "星期六", seeking: "寻找，寻求", semester: "学期", session: "一场活动；一节课",
+    severe: "严重的，严峻的", shared: "分享了，共同享用了", sharp: "急剧的，显著的", she: "她",
+    shopkeepers: "店主，商店老板", short: "短暂的；短的", simple: "简单的", small: "小的，小型的",
+    so: "所以，因此", sometimes: "有时", spent: "度过了；花费了", square: "广场；正方形",
+    staff: "全体工作人员", stay: "保持；停留", stayed: "住了，停留了", steady: "稳定的，持续的",
+    still: "仍然，依然", stone: "石头；石制的", stood: "坐落于；站立", strict: "严格的",
+    students: "学生（复数）", study: "学习，研究", summer: "夏季", sunday: "星期日", supportive: "给予支持的，有帮助的",
+    taking: "拿，带；taking in 在此指“欣赏”", terminal: "航站楼；终点站", that: "那个；也可引导从句",
+    the: "这，那（定冠词，表示特指）", they: "他们，她们，它们", thirty: "三十", though: "虽然，尽管",
+    ticket: "票，车票", tight: "紧张的，有限的", time: "时间", to: "到，向；也可引出动词不定式",
+    took: "乘坐；花费了（take 的过去式）", top: "首要的；顶端", tour: "旅游，游览", tourism: "旅游业",
+    trail: "小径，步道", train: "火车，列车", trains: "火车，列车（复数）", travel: "旅行，出行",
+    trip: "旅行，短途出行", trucks: "卡车，货车", truly: "真正地，确实", tutor: "导师，辅导老师",
+    unfortunately: "不幸的是", up: "向上；与 pick 连用可表示领取、拿取", valley: "山谷，谷地",
+    village: "村庄", visited: "到访了，参观了", visiting: "游览，参观", visitors: "游客，来访者",
+    walking: "步行，散步", was: "是，处于（be 的过去式）", wasteful: "浪费资源的", water: "水",
+    weekend: "周末", went: "去了（go 的过去式）", were: "是，处于（be 的过去式）", when: "当……时",
+    where: "在……的地方；哪里", whether: "是否", which: "哪一个；也可引导定语从句", while: "当……时；而",
+    who: "谁；也可指代前面提到的人", wide: "宽的，宽阔的", with: "和……一起；带有", without: "没有，不",
+    workshops: "工作坊，研讨课", zones: "区域，地带"
+  };
+
+  async function inspectAnyWord(rawTerm, occurrence) {
     const clean = String(rawTerm || "").trim().replace(/\s+/g, " ");
     if (!clean) return;
     const day = getCurrentDay();
+    const reqId = ++inspLookupSeq;
+    const key = clean.toLowerCase();
+    const bundled = (day?.id === "day1" || day?.id === "day2") && Object.hasOwn(passageGlosses, key)
+      ? passageGlosses[key] : "";
     const localHit = findWordObjInDay(day, clean) || findCoreWordAcrossDays(clean);
-    if (localHit) {
-      inspLookupSeq++;
-      renderInspectorWordObj(localHit);
+    // Some core entries group related words under forms. Keep the word the reader clicked.
+    if (localHit && (!bundled || localHit.word.toLowerCase() === key)) {
+      renderInspectorWordObj(localHit, occurrence);
       revealWordInspector();
       return;
     }
 
-    const reqId = ++inspLookupSeq;
-    // Show immediate loading card right inside #wordInspector (zero popup, zero redirect)
-    renderInspectorWordObj({
-      word: clean,
-      phonetic: "",
-      pos: "",
-      cn: "正在联网查询中文释义、音标与同义词…",
-      category: "划词查义",
-      enDef: "",
-      senses: [],
-      synonyms: [],
-      collocations: [],
-      example: "",
-      tip: ""
-    });
-    revealWordInspector();
-
-    const res = await lookupWordOnline(clean, {
-      onPartial(partial) {
-        if (reqId !== inspLookupSeq || !partial) return;
-        renderInspectorWordObj({
-          word: partial.word || clean,
-          phonetic: partial.phonetic || "",
-          pos: partial.pos || "",
-          cn: partial.cn || "",
-          category: "拓展生词",
-          enDef: partial.enDef || "",
-          senses: Array.isArray(partial.senses) ? partial.senses : [],
-          synonyms: Array.isArray(partial.synonyms) ? partial.synonyms : [],
-          collocations: [],
-          example: partial.example || "",
-          tip: ""
-        });
-      }
-    });
-    if (reqId !== inspLookupSeq) return;
-    if (!res) {
+    const saved = state.vocabBook.find(v => v.word.toLowerCase() === key);
+    const savedCn = saved?.meaning && !/待补充翻译|正在自动查词|正在联网查询/.test(saved.meaning) ? saved.meaning : "";
+    const meaning = savedCn || bundled;
+    const show = (result, loading = false) => {
+      if (reqId !== inspLookupSeq) return;
+      const cn = meaning || result?.cn || result?.enDef;
       renderInspectorWordObj({
+        ...result,
         word: clean,
-        phonetic: "",
-        pos: "",
-        cn: "暂未查到该词释义，可点顶部搜索栏查看剑桥/有道词典。",
-        category: "划词查义"
-      });
-      return;
-    }
-    renderInspectorWordObj({
-      word: res.word || clean,
-      phonetic: res.phonetic || "",
-      pos: res.pos || "",
-      cn: res.cn || res.enDef || "（暂无中文释义）",
-      category: "拓展生词",
-      enDef: res.enDef || "",
-      senses: Array.isArray(res.senses) ? res.senses : [],
-      synonyms: Array.isArray(res.synonyms) ? res.synonyms : [],
-      collocations: [],
-      example: res.example || "",
-      exampleCn: res.exampleCn || "",
-      tip: ""
-    });
+        pos: meaning ? "" : result?.pos,
+        cn: cn || (loading ? "正在查词…" : "暂未查到释义，请联网后重试"),
+        category: cn ? "拓展生词" : "划词查义",
+        phonetic: result?.phonetic || saved?.phonetic || "",
+        synonyms: result?.synonyms || saved?.synonyms || [],
+        enDef: result?.enDef || saved?.enDef || "",
+        example: result?.example || saved?.example || ""
+      }, occurrence);
+      // A status message must never be copied into the vocabulary book.
+      $("btnInspSave").disabled = $("btnInspWeak").disabled = !cn;
+    };
+    const cached = getDictCache()[key];
+    const hit = cached && hasChineseChars(cached.cn);
+    show(hit ? cached : null, !hit);
+    revealWordInspector();
+    if (hit || localHit) return;
+    const result = await lookupWordOnline(clean, {
+      onPartial: partial => { if (!meaning) show(partial); }
+    }).catch(() => null);
+    if (result || !meaning) show(result);
   }
 
-  function renderInspectorWordObj(wObj) {
+  function renderInspectorWordObj(wObj, occurrence) {
     if (!wObj) return;
     const sameWord = currentInspectedWord?.word?.toLowerCase() === wObj.word.toLowerCase();
     currentInspectedWord = wObj;
     // Preload studio British RP audio immediately while Kai reads the meaning so clicking "英音" is 0ms instant
     preloadWordAudio(wObj.word);
 
-    // Highlight ONLY the currently inspected word in passage (clear both core-word & user-saved-word active states)
-    document.querySelectorAll("#passageContent .active-word").forEach((el) => el.classList.remove("active-word"));
-    document.querySelectorAll(`#passageContent .core-word[data-word="${CSS.escape(wObj.word)}"]`).forEach((el) => el.classList.add("active-word"));
-    document.querySelectorAll(`#passageContent .user-saved-word[data-user-word="${CSS.escape(String(wObj.word || "").toLowerCase())}"]`).forEach((el) => el.classList.add("active-word"));
+    const passage = $("passageContent");
+    passage.querySelectorAll(".active-word").forEach(el => el.classList.remove("active-word"));
+    const target = occurrence != null
+      ? `.passage-token[data-occurrence="${CSS.escape(occurrence)}"]`
+      : `.core-word[data-word="${CSS.escape(wObj.word)}"], .user-saved-word[data-user-word="${CSS.escape(wObj.word.toLowerCase())}"]`;
+    passage.querySelectorAll(target).forEach(el => el.classList.add("active-word"));
+    $("btnInspWeak").disabled = false;
 
     $("inspWord").textContent = wObj.word;
     $("inspPhonetic").textContent = wObj.phonetic || "";
@@ -3291,46 +3320,28 @@
       if (!e.isComposing && e.key === "Enter") addTask();
     });
 
-    // Passage click to inspect core word OR user-marked plain word directly in right sticky panel
+    // Delegate single-word lookup without intercepting native selection or cloze input.
     $("passageContent").addEventListener("click", (e) => {
-      const sel = window.getSelection();
-      if (sel && sel.toString().trim().length > 0) return; // Don't hijack drag selection
-
-      const userSpan = e.target.closest(".user-saved-word");
-      if (userSpan) {
-        const wKey = userSpan.dataset.userWord || userSpan.textContent;
-        document.querySelectorAll("#passageContent .active-word").forEach((el) => el.classList.remove("active-word"));
-        userSpan.classList.add("active-word");
-        inspectAnyWord(wKey);
+      if (clozeMode || window.getSelection()?.toString().trim()) return;
+      const token = e.target.closest(".core-word, .passage-token");
+      if (!token) return;
+      document.querySelectorAll("#coreWordList .core-word-row.active-row").forEach(r => r.classList.remove("active-row"));
+      if (token.classList.contains("passage-token")) {
+        const key = token.dataset.userWord;
+        const proper = /^(leo|maya|monday|saturday|sunday|i)$/.test(key);
+        inspectAnyWord(proper ? key[0].toUpperCase() + key.slice(1) : key, token.dataset.occurrence);
         return;
       }
 
-      const span = e.target.closest(".core-word");
-      if (!span) return;
-      const wKey = span.dataset.word || span.textContent;
-      inspectWord(wKey);
-      trackCoreWordSeen(wKey);
-
-      const row = document.querySelector(`#coreWordList .core-word-row[data-inspect-word="${CSS.escape(wKey)}"]`);
-      document.querySelectorAll("#coreWordList .core-word-row.active-row").forEach((r) => r.classList.remove("active-row"));
-      if (row) row.classList.add("active-row");
-
-      const inspCard = $("wordInspector");
-      const paneRight = $("paneRight") || document.querySelector(".pane-right");
-      if (window.innerWidth <= 980) {
-        if (inspCard) {
-          inspCard.classList.add("mobile-insp-sheet");
-          inspCard.scrollTop = 0;
-        }
-      } else {
-        if (paneRight) paneRight.scrollTop = 0;
-      if (inspCard || $("wordInspector")) (inspCard || $("wordInspector")).scrollTop = 0;
-        if (inspCard) {
-          inspCard.classList.remove("insp-flash");
-          void inspCard.offsetWidth;
-          inspCard.classList.add("insp-flash");
-        }
+      const key = token.dataset.word || token.textContent;
+      if (!findWordObjInDay(getCurrentDay(), key)) {
+        inspectAnyWord(token.textContent);
+        return;
       }
+      inspectWord(key);
+      trackCoreWordSeen(key);
+      document.querySelector(`#coreWordList .core-word-row[data-inspect-word="${CSS.escape(key)}"]`)?.classList.add("active-row");
+      revealWordInspector();
     });
 
     if ($("btnCloseMobileInsp")) {
@@ -3342,7 +3353,7 @@
     document.addEventListener("click", (e) => {
       const inspCard = $("wordInspector");
       if (!inspCard || !inspCard.classList.contains("mobile-insp-sheet")) return;
-      if (e.target.closest("#wordInspector") || e.target.closest("#hlToolbar") || e.target.closest(".core-word") || e.target.closest(".user-saved-word") || e.target.closest("[data-inspect-word]")) return;
+      if (e.target.closest("#wordInspector") || e.target.closest("#hlToolbar") || e.target.closest(".core-word, .passage-token") || e.target.closest("[data-inspect-word]")) return;
       closeMobileInspectorSheet();
     });
 
